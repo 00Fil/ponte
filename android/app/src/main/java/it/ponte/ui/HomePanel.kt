@@ -132,14 +132,9 @@ fun QuickPanel(kind: String?, r: Router, go: (String) -> Unit, onDismiss: () -> 
                                 }
                             }
                             "audio" -> {
-                                var auto by remember { mutableStateOf(r.prefs.autoPause) }
                                 PanelTitle("Audio")
                                 AudioRows(r, 8)
                                 HeadphonesInfo(r)
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Pausa automatica", style = CanoneType.body, color = c.labelPrimary)
-                                    GlassSegmented(listOf("No", "Sì"), if (auto) 1 else 0, { auto = it == 1; r.prefs.autoPause = auto }, Modifier.widthIn(max = 120.dp))
-                                }
                                 CButton("Impostazioni audio", { open("settings") }, Modifier.fillMaxWidth())
                             }
                         }

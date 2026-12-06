@@ -68,13 +68,13 @@ class Prefs(ctx: Context) {
 
     /** Quando qui parte la musica, ferma gli altri dispositivi (e viceversa). */
     var autoPause: Boolean
-        get() = sp.getBoolean("autoPause", true)
-        set(v) = sp.edit().putBoolean("autoPause", v).apply()
+        get() = false
+        set(_) {}
 
     /** Una sola riproduzione alla volta tra tutti i dispositivi: quando un audio parte, gli altri si fermano. */
     var singlePlay: Boolean
-        get() = sp.getBoolean("singlePlay", true)
-        set(v) = sp.edit().putBoolean("singlePlay", v).apply()
+        get() = false
+        set(_) {}
 
     /** Se le cuffie sono qui e un PC inizia a suonare, il suo audio arriva da solo nelle cuffie tramite Relay. */
     var autoRoute: Boolean

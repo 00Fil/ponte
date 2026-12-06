@@ -75,11 +75,6 @@ public sealed partial class MainWindow
                 Title("Audio");
                 body.Children.Add(AudioRows(8));
                 if (HeadphonesInfo() is { } hp) body.Children.Add(hp);
-                var pause = T("Pausa automatica", 16);
-                pause.VerticalAlignment = VerticalAlignment.Center;
-                var pick = Segmented("pauto", new[] { "No", "Sì" }, _r.S.AutoPause ? 1 : 0, i => { _r.S.AutoPause = i == 1; _r.S.Save(); RenderPanel(); });
-                pick.Width = 120;
-                body.Children.Add(Cols("*a", 12, pause, pick));
                 body.Children.Add(Btn("Impostazioni audio", () => Open("audio")));
                 break;
         }

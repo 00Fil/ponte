@@ -143,7 +143,6 @@ fun UniversalPlayer(r: Router, startId: String, onClose: () -> Unit) {
     val media by r.media.media.collectAsState()
     val devices by r.devices.collectAsState()
     var sel by remember { mutableStateOf(startId) }
-    var single by remember { mutableStateOf(r.prefs.singlePlay) }
     var panel by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = panel) { panel = false }
 
@@ -278,10 +277,6 @@ fun UniversalPlayer(r: Router, startId: String, onClose: () -> Unit) {
                 GlassTile(Modifier.fillMaxWidth(), Tint.blue, 0, acrylic = true) {
                     Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
                         Text("Dispositivi", style = CanoneType.title3.copy(fontWeight = FontWeight.SemiBold), color = c.labelPrimary)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Una alla volta", style = CanoneType.body, color = c.labelPrimary)
-                            GlassSegmented(listOf("No", "Sì"), if (single) 1 else 0, { single = it == 1; r.prefs.singlePlay = single }, Modifier.widthIn(max = 120.dp))
-                        }
                         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp.coerceAtLeast(160.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
                             ids.forEach { id ->
                                 val d = state(id)

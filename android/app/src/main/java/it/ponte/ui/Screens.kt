@@ -833,7 +833,6 @@ fun SettingsScreen(r: Router, sub: String?, onSub: (String?) -> Unit, replayOnbo
                         val hps by r.headphones.list.collectAsState()
                         var idle by remember { mutableIntStateOf(r.prefs.idleMinutes) }
                         var mute by remember { mutableStateOf(r.prefs.fallbackMute) }
-                        var autoPause by remember { mutableStateOf(r.prefs.autoPause) }
                         var preferred by remember { mutableStateOf(r.prefs.preferredHp) }
                         var marked by remember { mutableStateOf(r.prefs.headphones) }
                         Column(verticalArrangement = Arrangement.spacedBy(Space.s4)) {
@@ -854,16 +853,9 @@ fun SettingsScreen(r: Router, sub: String?, onSub: (String?) -> Unit, replayOnbo
                                         r.prefs.preferredHp = preferred
                                     })
                                 }
-                                var single by remember { mutableStateOf(r.prefs.singlePlay) }
-                                CSwitchRow("Una riproduzione alla volta", "Se un audio parte su un dispositivo, gli altri si fermano", single) { on ->
-                                    single = on; r.prefs.singlePlay = on
-                                }
                                 var route by remember { mutableStateOf(r.prefs.autoRoute) }
                                 CSwitchRow("Audio del PC nelle cuffie", "Se le cuffie sono collegate qui, l'audio del PC arriva da solo", route) { on ->
                                     route = on; r.prefs.autoRoute = on
-                                }
-                                if (!single) CSwitchRow("Un dispositivo alla volta", "Quando la musica parte qui, gli altri si mettono in pausa", autoPause) { on ->
-                                    autoPause = on; r.prefs.autoPause = on
                                 }
                             }
                             CCard {

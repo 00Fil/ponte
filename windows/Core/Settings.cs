@@ -25,7 +25,7 @@ public sealed class Settings
     /// <summary>Se le cuffie preferite non ci sono: true = muto, false = casse.</summary>
     public bool FallbackMute { get; set; }
     /// <summary>Quando la musica parte qui gli altri dispositivi vanno in pausa (e viceversa).</summary>
-    public bool AutoPause { get; set; } = true;
+    public bool AutoPause { get => false; set { } }
     /// <summary>Importi nascosti nelle dashboard (sfocati).</summary>
     public bool HideMoney { get; set; }
     /// <summary>Cartelle create in Condividi e dove sta ogni file (id → cartella). Solo su questo PC.</summary>

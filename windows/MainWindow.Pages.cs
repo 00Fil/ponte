@@ -540,7 +540,6 @@ public sealed partial class MainWindow
                 _r.S.Save();
                 RenderSettings();
             })),
-            Toggle("Un dispositivo alla volta", null, _r.S.AutoPause, on => { _r.S.AutoPause = on; _r.S.Save(); }),
             Toggle("Muto se non ci sono", null, _r.S.FallbackMute, on => { _r.S.FallbackMute = on; _r.S.Save(); })));
         var list = new List<UIElement> { Text("Cuffie", "SectionTitle") };
         if (hps.Count == 0) list.Add(Text("Nessuna cuffia associata", "FootnoteTertiary"));
