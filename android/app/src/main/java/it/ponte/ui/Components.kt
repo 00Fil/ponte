@@ -237,12 +237,12 @@ fun CDivider() {
 
 /** Campo di testo: etichetta sempre sopra e visibile, segnaposto solo come esempio. */
 @Composable
-fun CField(label: String, value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, mono: Boolean = false, secret: Boolean = false, number: Boolean = false) {
+fun CField(label: String, value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, mono: Boolean = false, secret: Boolean = false, number: Boolean = false, multi: Boolean = false) {
     val c = Canone.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
         Text(label, style = CanoneType.footnote, color = c.labelSecondary)
         BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true,
+            value = value, onValueChange = onChange, singleLine = !multi,
             textStyle = (if (mono) CanoneType.figure else CanoneType.body).copy(color = c.labelPrimary),
             cursorBrush = SolidColor(c.accent),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,

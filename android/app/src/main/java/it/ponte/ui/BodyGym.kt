@@ -59,7 +59,7 @@ private val LIBRARY = listOf(
 )
 
 /** Scheda da fare oggi: quella già iniziata, altrimenti la successiva a rotazione dopo l'ultima fatta. */
-private fun todayRoutine(b: BodyState, today: String): Routine? {
+internal fun gymToday(b: BodyState, today: String): Routine? {
     if (b.routines.isEmpty()) return null
     val exRoutine = b.exercises.associate { it.id to it.routine }
     b.sets.lastOrNull { it.day == today }?.let { s -> b.routines.firstOrNull { it.id == exRoutine[s.ex] }?.let { return it } }
@@ -103,7 +103,7 @@ internal fun WaterCard(r: Router, b: BodyState, today: String) {
 @Composable
 internal fun GymCard(r: Router, b: BodyState, today: String, onSub: (String) -> Unit) {
     val c = Canone.colors
-    val rt = todayRoutine(b, today)
+    val rt = gymToday(b, today)
     val done = b.sets.filter { it.day == today }
     GlassTile(Modifier.fillMaxWidth(), Tint.blue, 3, { onSub(if (rt != null) "rt:${rt.id}" else "gym") }) {
         Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s2)) {

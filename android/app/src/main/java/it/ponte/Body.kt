@@ -36,7 +36,14 @@ data class Food(val id: String, val name: String, val brand: String, val serving
 data class Entry(val id: String, val day: String, val meal: Int, val ts: Long, val name: String, val grams: Float, val n: Nut, val foodId: String)
 data class PlanItem(val foodId: String, val name: String, val grams: Float, val n: Nut)
 /** Un pasto del piano settimanale: [dow] 0 lunedì … 6 domenica, [minute] orario in minuti dalla mezzanotte. */
-data class Slot(val id: String, val dow: Int, val minute: Int, val meal: Int, val label: String, val items: List<PlanItem>, val train: Boolean = false) {
+/**
+ * Pasto del piano. [text] sono le righe com'è scritto (dalla nutrizionista o a mano), [prep] la preparazione,
+ * [water] l'acqua da bere con il pasto; [items] servono per calorie e diario.
+ */
+data class Slot(
+    val id: String, val dow: Int, val minute: Int, val meal: Int, val label: String, val items: List<PlanItem>, val train: Boolean = false,
+    val text: List<String> = emptyList(), val prep: List<String> = emptyList(), val water: Int = 0,
+) {
     val total: Nut get() = items.fold(Nut()) { a, i -> a + i.n }
 }
 data class Weigh(val day: String, val kg10: Int) { val kg: Float get() = kg10 / 10f }
@@ -55,6 +62,8 @@ data class GymSet(val id: String, val day: String, val ex: String, val name: Str
 }
 /** Cosa fare oggi in un esercizio: doppia progressione, si sale di peso quando tutte le serie arrivano al massimo delle ripetizioni. */
 data class Target(val kg10: Int, val reps: Int, val lastDay: String?, val last: List<GymSet>, val up: Boolean)
+
+internal fun strs(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
 fun exKey(name: String) = name.trim().lowercase(Locale.ITALY)
 
@@ -135,7 +144,7 @@ class Body(private val ctx: Context, private val r: Router) {
                 val it = v.optJSONArray("it") ?: JSONArray()
                 Slot(id, v.optInt("w"), v.optInt("h"), v.optInt("m"), v.optString("l"), (0 until it.length()).map { i ->
                     val x = it.getJSONObject(i); PlanItem(x.optString("f"), x.optString("n"), x.optDouble("g", 0.0).toFloat(), Nut.of(x.optJSONArray("v")))
-                }, v.optInt("tr") == 1)
+                }, v.optInt("tr") == 1, strs(v.optJSONArray("tx")), strs(v.optJSONArray("pr")), v.optInt("aq"))
             }.sortedWith(compareBy({ it.dow }, { it.minute })),
             live("wt").map { (id, v) -> Weigh(id, v.optInt("k")) }.filter { it.kg10 > 0 }.sortedBy { it.day },
             if (cfg == null) Goals() else Goals(
@@ -194,7 +203,7 @@ class Body(private val ctx: Context, private val r: Router) {
      * porta gli obiettivi alla media dei giorni feriali e mette il "pre nanna" solo nei giorni di allenamento.
      */
     private fun loadPreset() {
-        if ((doc["cfg"]!!["pv"]?.optInt("v") ?: 0) >= 2) return
+        if ((doc["cfg"]!!["pv"]?.optInt("v") ?: 0) >= 3) return
         val foods = HashMap<String, Food>()
         fun reg(f: Food): String { foods[f.id] = f; return f.id }
         fun cr(display: String, crea: String): Food? = OpenFood.crea(crea)?.let { it.copy(id = "p" + crea.hashCode().toUInt().toString(16), name = display, brand = "CREA") }
@@ -235,7 +244,6 @@ class Body(private val ctx: Context, private val r: Router) {
             emptyList(),
             listOf(yogM(), miele(), prot(), corn()),
         )
-        val colName = listOf("Colazione", "Cappuccino proteico", "Colazione", "French toast", "Colazione", "Colazione libera", "Colazione")
         val spu = listOf(
             listOf(pi("Frutti di bosco", "Fragole, fresche", 200), mandorle(20)),
             listOf(pi("Banana", "Banane, fresche", 200), noci(20)),
@@ -254,7 +262,6 @@ class Body(private val ctx: Context, private val r: Router) {
             listOf(pi("Funghi o passata", "Funghi coltivati, prataioli, crudi", 250), pi("Lonza", "Maiale, lombo, crudo", 100), pi("Farina", "Farina di frumento, tipo 00", 15), olio()),
             listOf(pi("Verdure a piacere", "Zucchine, crude", 250), cu("Purè cotto", Nut(80f, 2.5f, 13f, 2f, 1.5f, 1.2f, 0.4f), 200), pi("Pesce bianco", "Merluzzo o nasello", 180), olio()),
         )
-        val praName = listOf("Pokè", "Frittata avanzata", "Riso e piselli", "Panino burger", "Tacchino e gallette", "Scaloppine di lonza", "Pesce e purè")
         val mer = listOf(
             listOf(pi("Frutta fresca", "Mele, fresche, con buccia", 200), noci(10)),
             listOf(pi("Pere", "Pere, fresche, William", 200), grana(20)),
@@ -273,15 +280,16 @@ class Body(private val ctx: Context, private val r: Router) {
             emptyList(),
             listOf(pi("Verdure (carote, zucca, bieta)", "Zucca gialla, fresca", 300), pi("Ceci in scatola", "Ceci, in scatola, scolati", 200), pi("Crostini di pane", "Pane di tipo integrale", 100), grana(10)),
         )
-        val cenName = listOf("Frittata di verdure", "Riso e macinato", "Pasta integrale e mozzarella", "Farro e piselli", "Riso, gamberetti ed edamame", "Cena libera", "Passato di legumi e verdura")
         val slots = ArrayList<Slot>()
         for (d in 0..6) {
-            slots += Slot("nb${d}a", d, 7 * 60, 0, colName[d], col[d])
-            slots += Slot("nb${d}b", d, 10 * 60 + 30, 3, "Spuntino", spu[d])
-            slots += Slot("nb${d}c", d, 13 * 60 + 30, 1, praName[d], pra[d])
-            slots += Slot("nb${d}d", d, 16 * 60 + 30, 3, "Merenda", mer[d])
-            slots += Slot("nb${d}e", d, 20 * 60 + 30, 2, cenName[d], cen[d])
-            if (d <= 4) slots += Slot("nb${d}f", d, 22 * 60 + 30, 3, "Pre nanna", if (d % 2 == 0) listOf(yogIntero(), miele()) else listOf(dessert()), train = true)
+            fun mk(k: Int, suffix: Char, minute: Int, meal: Int, items: List<PlanItem>, train: Boolean = false) =
+                Slot("nb$d$suffix", d, minute, meal, PlanText.MEAL[k], items, train, PlanText.TEXT[k][d], PlanText.PREP[k][d], PlanText.WATER[k])
+            slots += mk(0, 'a', 7 * 60, 0, col[d])
+            slots += mk(1, 'b', 10 * 60 + 30, 3, spu[d])
+            slots += mk(2, 'c', 13 * 60 + 30, 1, pra[d])
+            slots += mk(3, 'd', 16 * 60 + 30, 3, mer[d])
+            slots += mk(4, 'e', 20 * 60 + 30, 2, cen[d])
+            if (d <= 4) slots += mk(5, 'f', 22 * 60 + 30, 3, if (d % 2 == 0) listOf(yogIntero(), miele()) else listOf(dessert()), train = true)
         }
         val week = (0..4).map { d -> slots.filter { it.dow == d }.fold(Nut()) { a, x -> a + x.total } }
         fun avg(f: (Nut) -> Float) = Math.round(week.map(f).average()).toInt()
@@ -292,7 +300,7 @@ class Body(private val ctx: Context, private val r: Router) {
             slots.forEach { putSlot(it.id, it) }
             putGoals(g0.copy(kcal = avg { it.kcal }, p = avg { it.p }, c = avg { it.c }, f = avg { it.f }, fiber = maxOf(30, avg { it.fiber }), water = 2000,
                 height = if (g0.height == 0) 186 else g0.height, age = if (g0.age == 0) 19 else g0.age))
-            put("cfg", "pv") { put("v", 2) }
+            put("cfg", "pv") { put("v", 3) }
         }
     }
 
@@ -346,6 +354,7 @@ class Body(private val ctx: Context, private val r: Router) {
     // ---------------------------------------------------------------- piano settimanale
     private fun putSlot(id: String, s: Slot, dow: Int = s.dow) = put("sl", id) {
         put("w", dow); put("h", s.minute); put("m", s.meal); put("l", s.label); if (s.train) put("tr", 1)
+        if (s.text.isNotEmpty()) put("tx", JSONArray(s.text)); if (s.prep.isNotEmpty()) put("pr", JSONArray(s.prep)); if (s.water > 0) put("aq", s.water)
         put("it", JSONArray().also { a -> s.items.forEach { i -> a.put(JSONObject().put("f", i.foodId).put("n", i.name).put("g", i.grams.toDouble()).put("v", i.n.toJson())) } })
     }
     fun saveSlot(s: Slot) { val id = s.id.ifEmpty { id() }; mutate { putSlot(id, s) } }
@@ -365,6 +374,7 @@ class Body(private val ctx: Context, private val r: Router) {
     /** Registra nel diario di [day] tutto ciò che il piano prevede per quel pasto. */
     fun logSlot(s: Slot, day: String) = mutate {
         s.items.forEach { i -> put("lg", id()) { put("d", day); put("m", s.meal); put("t", System.currentTimeMillis()); put("n", i.name); put("g", i.grams.toDouble()); put("v", i.n.toJson()); put("f", i.foodId) } }
+        if (s.water > 0) put("wa", day) { put("ml", (state.value.water[day] ?: 0) + s.water) }
     }
 
     // ---------------------------------------------------------------- peso e obiettivi

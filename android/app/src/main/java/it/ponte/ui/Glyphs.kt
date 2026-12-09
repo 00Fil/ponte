@@ -99,7 +99,69 @@ private val ICONS: List<List<String>> = listOf(
     ),
     // 25 droplet (acqua)
     listOf("M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"),
+    // 26 tazza (colazione)
+    listOf("M10 2v2", "M14 2v2", "M6 2v2", "M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"),
+    // 27 mela (spuntino)
+    listOf("M12 6.528V3a1 1 0 0 1 1-1h0", "M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21"),
+    // 28 posate (pranzo)
+    listOf("M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2", "M7 2v20", "M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"),
+    // 29 biscotto (merenda)
+    listOf("M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5", "M8.5 8.5v.01", "M16 15.5v.01", "M12 12v.01", "M11 17v.01", "M7 14v.01"),
+    // 30 ciotola fumante (cena)
+    listOf(
+        "M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z", "M7 21h10", "M19.5 12 22 6",
+        "M16.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.73 1.62",
+        "M11.25 3c.27.1.8.53.74 1.36-.05.83-.93 1.2-.98 2.02-.06.78.33 1.24.72 1.62",
+        "M6.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.74 1.62",
+    ),
+    // 31 luna (pre nanna)
+    listOf("M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"),
+    // 32 matita (modifica)
+    listOf("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "m15 5 4 4"),
+    // 33 libro (guida)
+    listOf("M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"),
+    // 34 carrello (spesa)
+    listOf("M8 22a1 1 0 1 1 0-2 1 1 0 0 1 0 2z", "M19 22a1 1 0 1 1 0-2 1 1 0 0 1 0 2z", "M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"),
+    // 35 timer
+    listOf("M10 2h4", "M12 14l3-3", "M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"),
+    // 36 cappello da chef (preparazione)
+    listOf("M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z", "M6 17h12"),
+    // 37 bilancia (peso)
+    listOf("M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6.5 8a2 2 0 0 0-1.906 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"),
+    // 38 griglia (widget)
+    listOf("M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"),
+    // 39 orologio
+    listOf("M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 6v6l4 2"),
+    // 40 andamento (progressi)
+    listOf("M22 7 13.5 15.5 8.5 10.5 2 17", "M16 7h6v6"),
+    // 41 diario
+    listOf("M8 2v4", "M16 2v4", "M3 10h18", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01"),
+    // 42 bersaglio (obiettivi)
+    listOf("M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"),
+    // 43 scambio (sostituzioni)
+    listOf("m16 3 4 4-4 4", "M20 7H4", "m8 21-4-4 4-4", "M4 17h16"),
+    // 44 borsa (pranzo da portare)
+    listOf("M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16", "M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"),
 )
+
+object Gly {
+    const val DUMBBELL = 24; const val DROP = 25; const val CUP = 26; const val APPLE = 27; const val CUTLERY = 28; const val COOKIE = 29; const val BOWL = 30
+    const val MOON = 31; const val PENCIL = 32; const val BOOK = 33; const val CART = 34; const val TIMER = 35; const val CHEF = 36; const val SCALE = 37
+    const val GRID = 38; const val CLOCK = 39; const val TREND = 40; const val DIARY = 41; const val TARGET = 42; const val SWAP = 43; const val BAG = 44
+}
+
+/** L'icona di un pasto del piano: colazione, spuntino, pranzo, merenda, cena, pre nanna. */
+fun mealGlyph(meal: Int, label: String): Int {
+    val l = label.lowercase()
+    return when {
+        "nanna" in l || "sera" in l -> Gly.MOON
+        "merenda" in l -> Gly.COOKIE
+        meal == 0 -> Gly.CUP
+        meal == 1 -> Gly.CUTLERY
+        meal == 2 -> Gly.BOWL
+        else -> Gly.APPLE
+    }
+}
 
 @Composable
 fun TabGlyph(index: Int, color: Color, selected: Boolean, modifier: Modifier = Modifier) {

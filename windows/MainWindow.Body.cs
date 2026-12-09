@@ -33,6 +33,16 @@ public sealed partial class MainWindow
     private static double? BdParse(string s) =>
         double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
 
+    /// <summary>Una riga del piano com'è scritta: titolo se finisce con i due punti, punto elenco se comincia con il trattino.</summary>
+    private TextBlock BdLine(string raw, double size)
+    {
+        var t = raw.Trim();
+        if (t.StartsWith('-')) { var x = T("•  " + t.TrimStart('-').Trim(), size); x.TextWrapping = TextWrapping.Wrap; return x; }
+        var h = T(t.TrimEnd(':'), size, "LabelPrimary", true);
+        h.TextWrapping = TextWrapping.Wrap;
+        return h;
+    }
+
     private void RenderBody()
     {
         var h = Reset("Corpo");
@@ -166,7 +176,13 @@ public sealed partial class MainWindow
         var tot = slot.Total;
         var when = ahead == 0 ? "Adesso" : ahead == 1 ? "Domani" : It.TextInfo.ToTitleCase(DateTime.Today.AddDays(ahead).ToString("dddd", It));
         var items = VStack(2);
-        foreach (var i in slot.Items) items.Children.Add(Cols("*a", 12, T(i.Name, 16), T(BdN(i.Grams) + " g", 16, "LabelTertiary")));
+        if (slot.Text is { Count: > 0 }) foreach (var l in slot.Text) items.Children.Add(BdLine(l, 16));
+        else foreach (var i in slot.Items) items.Children.Add(Cols("*a", 12, T(i.Name, 16), T(BdN(i.Grams) + " g", 16, "LabelTertiary")));
+        if (ahead == 0 && slot.Prep is { Count: > 0 })
+        {
+            items.Children.Add(Semi("Preparazione", 13, "AccentDefault"));
+            for (var k = 0; k < slot.Prep.Count; k++) items.Children.Add(T($"{k + 1}.  {slot.Prep[k]}", 14, "LabelSecondary"));
+        }
         var p = VStack(12,
             Cols("*a", 8, Semi($"{when} · {BdClock(slot.Minute)}", 13, "LabelSecondary"), T(BdN(tot.Kcal) + " kcal", 13, "LabelTertiary")),
             T(string.IsNullOrWhiteSpace(slot.Label) ? BodyStore.Meals[slot.Meal] : slot.Label, 25, "LabelPrimary", true),
@@ -441,7 +457,10 @@ public sealed partial class MainWindow
             var slot = s;
             var p = new StackPanel { Spacing = 6 };
             p.Children.Add(T($"{BdClock(slot.Minute)}  {slot.Label}" + (slot.Train ? "  ·  allenamento" : ""), 17, "LabelPrimary", true));
-            foreach (var i in slot.Items) p.Children.Add(T($"{i.Name} · {BdN(i.Grams)} g · {BdN(i.N.Kcal)} kcal", 13, "LabelSecondary"));
+            if (slot.Text is { Count: > 0 }) foreach (var l in slot.Text) p.Children.Add(BdLine(l, 15));
+            else foreach (var i in slot.Items) p.Children.Add(T($"{i.Name} · {BdN(i.Grams)} g · {BdN(i.N.Kcal)} kcal", 13, "LabelSecondary"));
+            if (slot.Prep is { Count: > 0 }) for (var k = 0; k < slot.Prep.Count; k++) p.Children.Add(T($"{k + 1}.  {slot.Prep[k]}", 13, "LabelTertiary"));
+            if (slot.Water > 0) p.Children.Add(T($"Acqua {slot.Water} ml", 13, "AccentDefault"));
             var t = slot.Total;
             p.Children.Add(T($"{BdN(t.Kcal)} kcal · P {BdN(t.P)} · C {BdN(t.C)} · G {BdN(t.F)}", 13, "LabelTertiary"));
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

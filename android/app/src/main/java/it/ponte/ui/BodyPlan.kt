@@ -1,5 +1,9 @@
 package it.ponte.ui
 
+import it.ponte.dayKey
+import it.ponte.PlanText
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,21 +53,34 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
     var dow by remember { mutableIntStateOf(todayDow) }
     var edit by remember { mutableStateOf<Slot?>(null) }
     var copy by remember { mutableStateOf(false) }
-    var subsPage by remember { mutableStateOf(false) }
-    if (subsPage) { SubsPage(r) { subsPage = false }; return }
+    var editing by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(setOf<String>()) }
+    var page by remember { mutableStateOf<String?>(null) }
+    page?.let { p -> GuidePage(if (p == "subs") "Sostituzioni" else "Guida", if (p == "subs") PlanText.SUBS else PlanText.GUIDE) { page = null }; return }
     val slots = b.slots.filter { it.dow == dow }
-    val tot = slots.fold(Nut()) { a, s -> a + s.total }
+    val tot = slots.filter { !it.train }.fold(Nut()) { a, s -> a + s.total }
+    val water = slots.sumOf { it.water }
     ScreenList("Piano") {
-        item { BackRow("Corpo", "Piano", onBack) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                Box(Modifier.weight(1f)) { BackRow("Corpo", if (editing) "Modifica piano" else "Piano", onBack) }
+                RoundGlass(40.dp, editing, { editing = !editing }) {
+                    if (editing) Icon24(Ico.CHECK, if (isDark()) Color.White else c.accent, Modifier.size(18.dp)) else Glyph(Gly.PENCIL, c.labelPrimary, 18.dp)
+                }
+            }
+        }
         item {
             ChipRow { DAYS.forEachIndexed { i, d -> Chip(if (i == todayDow && i != dow) "$d ·" else d, dow == i) { dow = i } } }
         }
         item {
             GlassTile(Modifier.fillMaxWidth(), Tint.blue, 0) {
                 Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-                    Text(DAYS_FULL[dow], style = CanoneType.title3, color = c.labelPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(DAYS_FULL[dow], style = CanoneType.title2, color = c.labelPrimary, modifier = Modifier.weight(1f))
+                        WaterBadge(water, true)
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
-                        Stat("kcal", num(tot.kcal) + " / ${b.goals.kcal}", Modifier.weight(1.4f))
+                        Stat("kcal", num(tot.kcal), Modifier.weight(1.2f))
                         Stat("Proteine", num(tot.p) + " g", Modifier.weight(1f), MacroP)
                         Stat("Carboidrati", num(tot.c) + " g", Modifier.weight(1f), MacroC)
                         Stat("Grassi", num(tot.f) + " g", Modifier.weight(1f), MacroF)
@@ -72,28 +89,32 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
             }
         }
         slots.forEachIndexed { i, s ->
-            item {
-                GlassTile(Modifier.fillMaxWidth(), Tint.blue, i + 1, { edit = s }) {
-                    Row(Modifier.padding(Space.s5), horizontalArrangement = Arrangement.spacedBy(Space.s4)) {
-                        Text(hhmm(s.minute), style = CanoneType.title3.copy(fontFeatureSettings = "tnum"), color = c.accent)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(s.label.ifBlank { MEALS[s.meal] } + if (s.train) "  ·  allenamento" else "", style = CanoneType.bodyMedium, color = c.labelPrimary)
-                                Text(num(s.total.kcal) + " kcal", style = CanoneType.footnote.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
-                            }
-                            s.items.forEach { it ->
-                                Text(
-                                    num(it.grams) + " g  " + it.name, style = CanoneType.footnote.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = c.labelSecondary,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (s.items.isEmpty()) Text("Vuoto", style = CanoneType.footnote, color = c.labelTertiary)
-                        }
+            item(key = s.id) {
+                if (editing) MealCard(s, i + 1, false, { edit = s }, footer = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Glyph(Gly.PENCIL, c.accent, 14.dp)
+                        Text("Modifica", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
                     }
+                })
+                else MealCard(s, i + 1, s.id in open, { open = if (s.id in open) open - s.id else open + s.id })
+            }
+        }
+        if (!editing && slots.isNotEmpty()) item {
+            GlassTile(Modifier.fillMaxWidth(), Tint.blue, slots.size + 1) {
+                Row(Modifier.padding(Space.s4 + 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    GlyphBubble(Gly.CLOCK, 36.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(PlanText.ANYTIME[0], style = CanoneType.footnote, color = c.labelSecondary)
+                        Text(PlanText.ANYTIME[1], style = CanoneType.body, color = c.labelPrimary)
+                    }
+                    CButton("Shaker", {
+                        r.body.addEntry(dayKey(), 3, "Shaker proteico", 25f, Nut(380f, 78f, 6f, 4f, 6f, 0f, 0.4f) * 0.25f)
+                        r.body.addWater(dayKey(), 300)
+                    })
                 }
             }
         }
-        item {
+        if (editing) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
                 CButton("Aggiungi pasto", {
                     val used = slots.map { it.meal }.toSet()
@@ -103,7 +124,12 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
                 if (slots.isNotEmpty()) CButton("Copia giorno", { copy = true }, Modifier.weight(1f))
             }
         }
-        item { CButton("Sostituzioni", { subsPage = true }, Modifier.fillMaxWidth()) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                SectionButton(Gly.SWAP, "Sostituzioni", Modifier.weight(1f)) { page = "subs" }
+                SectionButton(Gly.BOOK, "Guida", Modifier.weight(1f)) { page = "guide" }
+            }
+        }
     }
     edit?.let { SlotEditor(r, b, it) { edit = null } }
     if (copy) {
@@ -129,6 +155,9 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
     var touched by remember { mutableStateOf(slot.id.isNotEmpty()) }
     var label by remember { mutableStateOf(slot.label) }
     var train by remember { mutableStateOf(slot.train) }
+    var text by remember { mutableStateOf(slot.text.joinToString("\n")) }
+    var prep by remember { mutableStateOf(slot.prep.joinToString("\n")) }
+    var water by remember { mutableStateOf(if (slot.water > 0) slot.water.toString() else "") }
     var items by remember { mutableStateOf(slot.items) }
     var picking by remember { mutableStateOf(slot.items.isEmpty()) }
     var q by remember { mutableStateOf("") }
@@ -146,6 +175,9 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
             CField("Nome", label, { label = it }, MEALS[meal], Modifier.weight(1.4f))
         }
         ChipRow { Chip("Ogni giorno", !train) { train = false }; Chip("Solo se mi alleno", train) { train = true } }
+        CField("Com'è scritto", text, { text = it }, "-200g yogurt bianco magro", multi = true)
+        CField("Preparazione", prep, { prep = it }, "Un passo per riga", multi = true)
+        CField("Acqua (ml)", water, { water = it }, "200", number = true)
         Column {
             items.forEachIndexed { i, it ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.lineSeparator))
@@ -176,7 +208,11 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
             if (slot.id.isNotEmpty()) CButton("Elimina", { r.body.removeSlot(slot.id); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Destructive)
-            CButton("Salva", { r.body.saveSlot(Slot(slot.id, slot.dow, minute, meal, label.trim(), items, train)); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Primary, enabled = items.isNotEmpty())
+            CButton("Salva", { r.body.saveSlot(slot.copy(
+                minute = minute, meal = meal, label = label.trim(), items = items, train = train,
+                text = text.lines().map { it.trim() }.filter { it.isNotEmpty() }, prep = prep.lines().map { it.trim() }.filter { it.isNotEmpty() },
+                water = water.trim().toIntOrNull() ?: 0,
+            )); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Primary, enabled = items.isNotEmpty())
         }
     }
     qty?.let { f ->
@@ -334,23 +370,38 @@ internal fun SubSheet(item: PlanItem, subs: List<PlanItem>, onDismiss: () -> Uni
     }
 }
 
+/** Bottone con icona per aprire una sezione. */
 @Composable
-private fun SubsPage(r: Router, onBack: () -> Unit) {
+internal fun SectionButton(glyph: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = Canone.colors
+    GlassTile(modifier, Tint.blue, 9, onClick) {
+        Row(Modifier.padding(horizontal = Space.s4, vertical = Space.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+            GlyphBubble(glyph, 30.dp)
+            Text(label, style = CanoneType.bodyMedium, color = c.labelPrimary)
+        }
+    }
+}
+
+/** Testo della nutrizionista per sezioni (guida, sostituzioni), com'è scritto. */
+@Composable
+internal fun GuidePage(title: String, sections: List<Pair<String, List<String>>>, onBack: () -> Unit) {
     val c = Canone.colors
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val all = remember { r.body.substitutes() }
-    ScreenList("Sostituzioni") {
-        item { BackRow("Piano", "Sostituzioni", onBack) }
-        all.entries.forEachIndexed { k, (group, list) ->
+    ScreenList(title) {
+        item { BackRow("Piano", title, onBack) }
+        sections.forEachIndexed { k, (head, lines) ->
             item {
                 GlassTile(Modifier.fillMaxWidth(), Tint.blue, k) {
-                    Column(Modifier.padding(Space.s5)) {
-                        Text(group, style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary, modifier = Modifier.padding(bottom = Space.s2))
-                        list.forEach { x ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
-                                Text(x.name, style = CanoneType.body, color = c.labelPrimary, modifier = Modifier.weight(1f))
-                                Text(num(x.grams) + " g", style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
+                    Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
+                        Text(head, style = CanoneType.title3, color = c.labelPrimary, modifier = Modifier.padding(bottom = Space.s1))
+                        lines.forEach { raw ->
+                            val t = raw.trim()
+                            if (t.startsWith("-")) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.padding(top = 9.dp).size(5.dp).clip(CircleShape).background(c.accent))
+                                Text(t.removePrefix("-").trim(), style = CanoneType.body, color = c.labelPrimary)
                             }
+                            else if (t.endsWith(":")) Text(t.removeSuffix(":"), style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary, modifier = Modifier.padding(top = Space.s2))
+                            else Text(t, style = CanoneType.body, color = c.labelPrimary)
                         }
                     }
                 }

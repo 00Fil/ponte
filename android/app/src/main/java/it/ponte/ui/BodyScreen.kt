@@ -1,5 +1,9 @@
 package it.ponte.ui
 
+import it.ponte.PlanText
+import java.util.Locale
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -95,6 +99,8 @@ fun BodyScreen(r: Router, sub: String?, onSub: (String?) -> Unit) {
             page == "foods" -> FoodsPage(b, { onSub(null) }) { f -> foodBack = "foods"; editFood = f; onSub("food") }
             page == "food" -> FoodForm(r, editFood) { onSub(foodBack) }
             page == "plan" -> PlanPage(r, b) { onSub(null) }
+            page == "progress" -> ProgressPage(r, b, photos, { onSub(null) }) { onSub(it) }
+            page == "guide" -> GuidePage("Guida", PlanText.GUIDE) { onSub(null) }
             page == "gallery" -> GalleryPage(r, b, photos) { onSub(null) }
             page == "goals" -> GoalsPage(r, b) { onSub(null) }
             page == "gym" -> GymPage(r, b, { onSub(null) }) { onSub(it) }
@@ -142,7 +148,6 @@ internal fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 @Composable
 private fun Dashboard(r: Router, b: BodyState, photos: List<String>, onSub: (String?) -> Unit) {
     val c = Canone.colors
-    val ctx = LocalContext.current
     val today = dayKey()
     val tot = dayTotal(b.entries, today)
     val g = b.goals
@@ -151,80 +156,54 @@ private fun Dashboard(r: Router, b: BodyState, photos: List<String>, onSub: (Str
     ScreenList("Corpo") {
         item {
             GlassTile(Modifier.fillMaxWidth(), Tint.blue, 0, { onSub("diary") }) {
-                Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Oggi", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
-                        Text(
-                            "Obiettivi", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent,
-                            modifier = Modifier.clip(CircleShape).dropClickable({ onSub("goals") }, corner = 12.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s5), verticalAlignment = Alignment.CenterVertically) {
-                        Ring(if (g.kcal > 0) tot.kcal / g.kcal else 0f, Modifier.size(132.dp), 13f) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                RollingText(abs(left).toString(), CanoneType.title2.copy(fontWeight = FontWeight.SemiBold), c.labelPrimary)
-                                Text(if (left >= 0) "kcal rimaste" else "kcal oltre", style = CanoneType.footnote.copy(fontSize = 11.sp), color = if (left >= 0) c.labelTertiary else Tint.third)
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-                            MacroBar("Proteine", tot.p, g.p, MacroP)
-                            MacroBar("Carboidrati", tot.c, g.c, MacroC)
-                            MacroBar("Grassi", tot.f, g.f, MacroF)
+                Row(Modifier.padding(Space.s5), horizontalArrangement = Arrangement.spacedBy(Space.s5), verticalAlignment = Alignment.CenterVertically) {
+                    Ring(if (g.kcal > 0) tot.kcal / g.kcal else 0f, Modifier.size(120.dp), 12f) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            RollingText(abs(left).toString(), CanoneType.title2.copy(fontWeight = FontWeight.SemiBold), c.labelPrimary)
+                            Text(if (left >= 0) "kcal rimaste" else "kcal oltre", style = CanoneType.footnote.copy(fontSize = 11.sp), color = if (left >= 0) c.labelTertiary else Tint.third)
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.lineSeparator))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
-                        Stat("Mangiate", num(tot.kcal) + " kcal", Modifier.weight(1f))
-                        Stat("Fibre", num(tot.fiber) + " / ${g.fiber} g", Modifier.weight(1f))
-                        Stat("Zuccheri", num(tot.sugar) + " g", Modifier.weight(1f))
-                        Stat("Sale", num(tot.salt) + " g", Modifier.weight(1f))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                        MacroBar("Proteine", tot.p, g.p, MacroP)
+                        MacroBar("Carboidrati", tot.c, g.c, MacroC)
+                        MacroBar("Grassi", tot.f, g.f, MacroF)
                     }
                 }
             }
         }
-        item { NowCard(r, b, today) { onSub("plan") } }
+        item { NowCard(r, b, today) }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Action("+", "Pasto", true) { onSub("diary") }
-                Action("", "Piano", false, glyph = 11) { onSub("plan") }
-                Action("", "Foto", false, glyph = 22) { BodyCam.open.value = true }
-                Action("", "Palestra", false, glyph = 24) { onSub("gym") }
-                Action("", "Alimenti", false, glyph = 2) { onSub("foods") }
-            }
-        }
-        item { WaterCard(r, b, today) }
-        item { GymCard(r, b, today) { onSub(it) } }
-        item { TimeLapseCard(r, b, photos, { onSub("gallery") }) { BodyCam.open.value = true } }
-        item {
-            val pts = b.weights.filter { keyTime(it.day) >= addDays(System.currentTimeMillis(), -60) }
-            GlassTile(Modifier.fillMaxWidth(), Tint.blue, 2, { weightSheet = true }) {
-                Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    val ml = b.water[today] ?: 0
+                    MiniTile(Gly.DROP, "Acqua", String.format(Locale.ITALY, "%.1f L", ml / 1000f), String.format(Locale.ITALY, "di %.1f L", b.goals.water / 1000f), Modifier.weight(1f), 2, null) {
+                        CButton("+200 ml", { r.body.addWater(today, 200) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary)
+                    }
+                    val rt = gymToday(b, today)
+                    MiniTile(Gly.DUMBBELL, if (b.training(today)) "Allenamento" else "Riposo", rt?.name ?: "Palestra",
+                        rt?.let { x -> "${b.exercises.count { it.routine == x.id }} esercizi" } ?: "Crea una scheda", Modifier.weight(1f), 3,
+                        { onSub(if (rt != null) "rt:${rt.id}" else "gym") })
+                }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
                     val last = b.weights.lastOrNull()
                     val ref = b.weights.lastOrNull { keyTime(it.day) <= addDays(System.currentTimeMillis(), -7) } ?: b.weights.firstOrNull()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("Peso", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
-                            Text(if (last != null) kg(last.kg) + " kg" else "—", style = CanoneType.title2.copy(fontFeatureSettings = "tnum"), color = c.labelPrimary)
-                        }
-                        if (last != null && ref != null && ref.day != last.day) {
-                            val d = last.kg - ref.kg
-                            Text((if (d > 0) "+" else if (d < 0) "−" else "") + kg(abs(d)) + " kg", style = CanoneType.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.labelSecondary)
-                        }
-                    }
-                    if (pts.size >= 2) WeightChart(pts, b.goals.goalKg10.takeIf { it > 0 }?.let { it / 10f }, Modifier.fillMaxWidth().height(120.dp))
+                    val d = if (last != null && ref != null && ref.day != last.day) last.kg - ref.kg else null
+                    MiniTile(Gly.SCALE, "Peso", if (last != null) kg(last.kg) + " kg" else "—",
+                        d?.let { (if (it > 0) "+" else if (it < 0) "−" else "") + kg(abs(it)) + " kg in 7 giorni" } ?: "Pesati", Modifier.weight(1f), 4, { weightSheet = true })
+                    MiniTile(Gly.TREND, "Progressi", "${photos.size} foto", "Time lapse e andamento", Modifier.weight(1f), 5, { onSub("progress") })
                 }
             }
         }
-        item {
-            GlassTile(Modifier.fillMaxWidth(), Tint.blue, 3) {
-                Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-                    val days = (0..6).map { dayKey(addDays(System.currentTimeMillis(), -it)) }
-                    val logged = days.map { dayTotal(b.entries, it).kcal }.filter { it > 0f }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Ultimi 7 giorni", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
-                        if (logged.isNotEmpty()) Text("media " + logged.average().roundToInt() + " kcal", style = CanoneType.footnote.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
-                    }
-                    WeekBars(b.entries, g.kcal, Modifier.fillMaxWidth())
+        item { Box(Modifier.height(Space.s2)) }
+        val rows = listOf(
+            Triple(Gly.DIARY, "Diario", "diary"), Triple(Gly.CUTLERY, "Piano", "plan"), Triple(Gly.DUMBBELL, "Palestra", "gym"),
+            Triple(Gly.TREND, "Progressi", "progress"), Triple(2, "Alimenti", "foods"), Triple(Gly.BOOK, "Guida", "guide"), Triple(Gly.TARGET, "Obiettivi", "goals"),
+        )
+        rows.chunked(2).forEach { pair ->
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    pair.forEach { (gl, t, to) -> SectionButton(gl, t, Modifier.weight(1f)) { onSub(to) } }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
         }
@@ -235,55 +214,108 @@ private fun Dashboard(r: Router, b: BodyState, photos: List<String>, onSub: (Str
     }
 }
 
-/** Il prossimo pasto del piano: che cosa mangiare adesso, con un tasto per registrarlo nel diario. */
+/** Riquadro piccolo della panoramica: icona, titolo, valore grande e una riga sotto. */
 @Composable
-private fun NowCard(r: Router, b: BodyState, today: String, onOpen: () -> Unit) {
+private fun MiniTile(glyph: Int, title: String, value: String, sub: String, modifier: Modifier, index: Int, onClick: (() -> Unit)?, extra: (@Composable () -> Unit)? = null) {
+    val c = Canone.colors
+    GlassTile(modifier.fillMaxHeight(), Tint.blue, index, onClick) {
+        Column(Modifier.padding(Space.s4 + 2.dp), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlyphBubble(glyph, 28.dp)
+                Text(title, style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(value, style = CanoneType.title2.copy(fontFeatureSettings = "tnum"), color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = CanoneType.footnote, color = c.labelTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (extra != null) { Box(Modifier.weight(1f)); extra() }
+        }
+    }
+}
+
+/** Progressi: time lapse delle foto, peso con andamento e calorie degli ultimi 7 giorni. */
+@Composable
+private fun ProgressPage(r: Router, b: BodyState, photos: List<String>, onBack: () -> Unit, onSub: (String) -> Unit) {
+    val c = Canone.colors
+    val today = dayKey()
+    var weightSheet by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    ScreenList("Progressi") {
+        item { BackRow("Corpo", "Progressi", onBack) }
+        item { TimeLapseCard(r, b, photos, { onSub("gallery") }) { BodyCam.open.value = true } }
+        item {
+            val pts = b.weights.filter { keyTime(it.day) >= addDays(System.currentTimeMillis(), -60) }
+            GlassTile(Modifier.fillMaxWidth(), Tint.blue, 2, { weightSheet = true }) {
+                Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    val last = b.weights.lastOrNull()
+                    val ref = b.weights.lastOrNull { keyTime(it.day) <= addDays(System.currentTimeMillis(), -7) } ?: b.weights.firstOrNull()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                        GlyphBubble(Gly.SCALE)
+                        Column(Modifier.weight(1f)) {
+                            Text("Peso", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
+                            Text(if (last != null) kg(last.kg) + " kg" else "—", style = CanoneType.title2.copy(fontFeatureSettings = "tnum"), color = c.labelPrimary)
+                        }
+                        if (last != null && ref != null && ref.day != last.day) {
+                            val d = last.kg - ref.kg
+                            Text((if (d > 0) "+" else if (d < 0) "−" else "") + kg(abs(d)) + " kg", style = CanoneType.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.labelSecondary)
+                        }
+                    }
+                    if (pts.size >= 2) WeightChart(pts, b.goals.goalKg10.takeIf { it > 0 }?.let { it / 10f }, Modifier.fillMaxWidth().height(140.dp))
+                }
+            }
+        }
+        item {
+            GlassTile(Modifier.fillMaxWidth(), Tint.blue, 3) {
+                Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
+                    val days = (0..6).map { dayKey(addDays(System.currentTimeMillis(), -it)) }
+                    val logged = days.map { dayTotal(b.entries, it).kcal }.filter { it > 0f }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                        GlyphBubble(Gly.DIARY)
+                        Text("Ultimi 7 giorni", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary, modifier = Modifier.weight(1f))
+                        if (logged.isNotEmpty()) Text("media " + logged.average().roundToInt() + " kcal", style = CanoneType.footnote.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
+                    }
+                    WeekBars(b.entries, b.goals.kcal, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                SectionButton(22, "Nuova foto", Modifier.weight(1f)) { BodyCam.open.value = true }
+                SectionButton(Gly.GRID, "Galleria", Modifier.weight(1f)) { onSub("gallery") }
+            }
+        }
+    }
+    if (weightSheet) {
+        val cur = b.weights.lastOrNull()?.kg10 ?: 700
+        WeightSheet(b.weights.firstOrNull { it.day == today }?.kg10 ?: cur, { weightSheet = false }) { v -> r.body.setWeight(today, v); weightSheet = false }
+    }
+}
+
+/** Il prossimo pasto del piano com'è scritto: per quello imminente si vedono subito preparazione e porzioni. */
+@Composable
+private fun NowCard(r: Router, b: BodyState, today: String) {
     val c = Canone.colors
     val next = nextSlot(b)
     var swaps by remember(next?.first?.id) { mutableStateOf(mapOf<Int, PlanItem>()) }
     var subIdx by remember { mutableIntStateOf(-1) }
-    GlassTile(Modifier.fillMaxWidth(), Tint.blue, 1, onOpen) {
-        Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-            if (next == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Piano settimanale", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
-                    Text("Imposta", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
-                }
-            } else {
-                val (s0, ahead) = next
-                val s = s0.copy(items = s0.items.mapIndexed { i, x -> swaps[i] ?: x })
-                val tot = s.total
-                val logged = s.items.isNotEmpty() && s.items.all { i -> b.entries.any { e -> e.day == today && e.meal == s.meal && e.name == i.name && e.foodId == i.foodId } }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        (if (ahead == 0) "Adesso" else if (ahead == 1) "Domani" else cap(fmt(addDays(System.currentTimeMillis(), ahead), "EEEE"))) + " · " + hhmm(s.minute),
-                        style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary,
-                    )
-                    Text(num(tot.kcal) + " kcal", style = CanoneType.footnote.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
-                }
-                Text(s.label.ifBlank { MEALS[s.meal] }, style = CanoneType.title3, color = c.labelPrimary)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    s.items.forEachIndexed { k, i ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).dropClickable({ subIdx = k }, corner = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(i.name, style = CanoneType.body, color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text(num(i.grams) + " g", style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
-                        }
-                    }
-                }
-                if (ahead == 0 && s.items.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s4), verticalAlignment = Alignment.CenterVertically) {
-                        Stat("P", num(tot.p) + " g", tint = MacroP)
-                        Stat("C", num(tot.c) + " g", tint = MacroC)
-                        Stat("G", num(tot.f) + " g", tint = MacroF)
-                        Box(Modifier.weight(1f))
-                        if (logged) Text("Registrato", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
-                        else CButton("Registra", { r.body.logSlot(s, today) }, kind = ButtonKind.Primary)
-                    }
-                }
-            }
-        }
+    var open by remember(next?.first?.id) { mutableStateOf(next?.second == 0) }
+    if (next == null) {
+        SectionButton(Gly.CUTLERY, "Piano settimanale", Modifier.fillMaxWidth()) {}
+        return
     }
-    val cur = next?.first?.items?.getOrNull(subIdx)
+    val (s0, ahead) = next
+    val s = s0.copy(items = s0.items.mapIndexed { i, x -> swaps[i] ?: x })
+    val logged = s.items.isNotEmpty() && s.items.all { i -> b.entries.any { e -> e.day == today && e.meal == s.meal && e.name == i.name && e.foodId == i.foodId } }
+    val over = (if (ahead == 0) "Adesso" else if (ahead == 1) "Domani" else cap(fmt(addDays(System.currentTimeMillis(), ahead), "EEEE")))
+    MealCard(s, 1, open, { open = !open }, overline = over, done = logged, onItem = { subIdx = it }, footer = {
+        if (ahead == 0 && s.items.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f))
+            if (logged) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon24(Ico.CHECK, c.accent, Modifier.size(16.dp))
+                Text("Registrato", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+            }
+            else CButton("Registra", { r.body.logSlot(s, today) }, kind = ButtonKind.Primary)
+        }
+    })
+    val cur = s0.items.getOrNull(subIdx)
     if (cur != null) {
         val subs = remember(cur.foodId) { subsFor(r, cur) }
         SubSheet(swaps[subIdx] ?: cur, subs, { subIdx = -1 }) { x -> swaps = swaps + (subIdx to x); subIdx = -1 }

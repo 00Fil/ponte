@@ -23,7 +23,8 @@ public sealed record Food(string Id, string Name, string Brand, int Serving, Nut
 public sealed record Entry(string Id, string Day, int Meal, long Ts, string Name, double Grams, Nut N, string FoodId);
 public sealed record PlanItem(string FoodId, string Name, double Grams, Nut N);
 /// <summary>Un pasto del piano: Dow 0 lunedì … 6 domenica, Minute dalla mezzanotte.</summary>
-public sealed record Slot(string Id, int Dow, int Minute, int Meal, string Label, List<PlanItem> Items, bool Train = false)
+/// <summary>Pasto del piano: [Text] righe com'è scritto, [Prep] preparazione, [Water] acqua col pasto; [Items] per calorie e diario.</summary>
+public sealed record Slot(string Id, int Dow, int Minute, int Meal, string Label, List<PlanItem> Items, bool Train = false, List<string>? Text = null, List<string>? Prep = null, int Water = 0)
 {
     public Nut Total => Items.Aggregate(default(Nut), (a, i) => a + i.N);
 }
@@ -114,6 +115,7 @@ public sealed class BodyStore
         return 0;
     }
     private static double Dbl(JsonNode? n, double def = 0) => n is JsonValue v && v.TryGetValue<double>(out var d) ? d : n is JsonValue w && w.TryGetValue<long>(out var l) ? l : def;
+    private static List<string> Strs(JsonNode? n) => n is JsonArray a ? a.Select(x => x?.ToString() ?? "").ToList() : new();
     private static int I(JsonObject o, string k, int def) => o[k] != null ? (int)Num(o[k]) : def;
     private static string Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
@@ -154,7 +156,8 @@ public sealed class BodyStore
                     var items = new List<PlanItem>();
                     if (kv.Value["it"] is JsonArray a)
                         foreach (var x in a.OfType<JsonObject>()) items.Add(new PlanItem(Str(x["f"]), Str(x["n"]), Dbl(x["g"]), Nut.Of(x["v"])));
-                    return new Slot(kv.Key, (int)Num(kv.Value["w"]), (int)Num(kv.Value["h"]), (int)Num(kv.Value["m"]), Str(kv.Value["l"]), items, Num(kv.Value["tr"]) == 1);
+                    return new Slot(kv.Key, (int)Num(kv.Value["w"]), (int)Num(kv.Value["h"]), (int)Num(kv.Value["m"]), Str(kv.Value["l"]), items, Num(kv.Value["tr"]) == 1,
+                        Strs(kv.Value["tx"]), Strs(kv.Value["pr"]), (int)Num(kv.Value["aq"]));
                 }).OrderBy(s => s.Dow).ThenBy(s => s.Minute).ToList(),
                 Weights = Live("wt").Select(kv => new Weigh(kv.Key, (int)Num(kv.Value["k"]))).Where(w => w.Kg10 > 0).OrderBy(w => w.Day, StringComparer.Ordinal).ToList(),
                 Goals = cfg == null ? new Goals() : new Goals(CI("k", 2200), CI("p", 140), CI("c", 250), CI("f", 70), CI("fi", 30), CI("gw", 0), CI("h", 0), CI("sx", 0), CI("a", 0), CI("ac", 1), CI("wa", 2000)),
@@ -284,11 +287,18 @@ public sealed class BodyStore
         Mutate(() => Put("lg", e.Id, new JsonObject { ["d"] = e.Day, ["m"] = e.Meal, ["t"] = e.Ts, ["n"] = e.Name, ["g"] = grams, ["v"] = n.ToJson(), ["f"] = e.FoodId }));
     }
 
-    private static JsonObject SlotJson(Slot s) => new()
+    private static JsonObject SlotJson(Slot s)
     {
-        ["w"] = s.Dow, ["h"] = s.Minute, ["m"] = s.Meal, ["l"] = s.Label, ["tr"] = s.Train ? 1 : 0,
-        ["it"] = new JsonArray(s.Items.Select(i => (JsonNode)new JsonObject { ["f"] = i.FoodId, ["n"] = i.Name, ["g"] = i.Grams, ["v"] = i.N.ToJson() }).ToArray()),
-    };
+        var o = new JsonObject
+        {
+            ["w"] = s.Dow, ["h"] = s.Minute, ["m"] = s.Meal, ["l"] = s.Label, ["tr"] = s.Train ? 1 : 0,
+            ["it"] = new JsonArray(s.Items.Select(i => (JsonNode)new JsonObject { ["f"] = i.FoodId, ["n"] = i.Name, ["g"] = i.Grams, ["v"] = i.N.ToJson() }).ToArray()),
+        };
+        if (s.Text is { Count: > 0 }) o["tx"] = new JsonArray(s.Text.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        if (s.Prep is { Count: > 0 }) o["pr"] = new JsonArray(s.Prep.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        if (s.Water > 0) o["aq"] = s.Water;
+        return o;
+    }
 
     public void RemoveSlot(string id) => Mutate(() => Del("sl", id));
 
