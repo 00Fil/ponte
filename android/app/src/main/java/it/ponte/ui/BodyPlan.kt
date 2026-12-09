@@ -49,6 +49,8 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
     var dow by remember { mutableIntStateOf(todayDow) }
     var edit by remember { mutableStateOf<Slot?>(null) }
     var copy by remember { mutableStateOf(false) }
+    var subsPage by remember { mutableStateOf(false) }
+    if (subsPage) { SubsPage(r) { subsPage = false }; return }
     val slots = b.slots.filter { it.dow == dow }
     val tot = slots.fold(Nut()) { a, s -> a + s.total }
     ScreenList("Piano") {
@@ -76,7 +78,7 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
                         Text(hhmm(s.minute), style = CanoneType.title3.copy(fontFeatureSettings = "tnum"), color = c.accent)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(s.label.ifBlank { MEALS[s.meal] }, style = CanoneType.bodyMedium, color = c.labelPrimary)
+                                Text(s.label.ifBlank { MEALS[s.meal] } + if (s.train) "  ·  allenamento" else "", style = CanoneType.bodyMedium, color = c.labelPrimary)
                                 Text(num(s.total.kcal) + " kcal", style = CanoneType.footnote.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
                             }
                             s.items.forEach { it ->
@@ -101,6 +103,7 @@ internal fun PlanPage(r: Router, b: BodyState, onBack: () -> Unit) {
                 if (slots.isNotEmpty()) CButton("Copia giorno", { copy = true }, Modifier.weight(1f))
             }
         }
+        item { CButton("Sostituzioni", { subsPage = true }, Modifier.fillMaxWidth()) }
     }
     edit?.let { SlotEditor(r, b, it) { edit = null } }
     if (copy) {
@@ -125,6 +128,7 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
     var minute by remember { mutableIntStateOf(slot.minute) }
     var touched by remember { mutableStateOf(slot.id.isNotEmpty()) }
     var label by remember { mutableStateOf(slot.label) }
+    var train by remember { mutableStateOf(slot.train) }
     var items by remember { mutableStateOf(slot.items) }
     var picking by remember { mutableStateOf(slot.items.isEmpty()) }
     var q by remember { mutableStateOf("") }
@@ -141,6 +145,7 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
             }
             CField("Nome", label, { label = it }, MEALS[meal], Modifier.weight(1.4f))
         }
+        ChipRow { Chip("Ogni giorno", !train) { train = false }; Chip("Solo se mi alleno", train) { train = true } }
         Column {
             items.forEachIndexed { i, it ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.lineSeparator))
@@ -171,7 +176,7 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
             if (slot.id.isNotEmpty()) CButton("Elimina", { r.body.removeSlot(slot.id); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Destructive)
-            CButton("Salva", { r.body.saveSlot(Slot(slot.id, slot.dow, minute, meal, label.trim(), items)); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Primary, enabled = items.isNotEmpty())
+            CButton("Salva", { r.body.saveSlot(Slot(slot.id, slot.dow, minute, meal, label.trim(), items, train)); onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Primary, enabled = items.isNotEmpty())
         }
     }
     qty?.let { f ->
@@ -182,7 +187,9 @@ private fun SlotEditor(r: Router, b: BodyState, slot: Slot, onDismiss: () -> Uni
     if (editIdx in items.indices) {
         val it = items[editIdx]
         val per = if (it.grams > 0f) it.n * (100f / it.grams) else it.n
-        QuantitySheet(it.name, per, it.grams, 100, "Salva", { editIdx = -1 }, { items = items.filterIndexed { k, _ -> k != editIdx }; editIdx = -1 }) { g ->
+        val subs = remember(it.foodId) { subsFor(r, it) }
+        if (subs.isNotEmpty()) SubSheet(it, subs, { editIdx = -1 }) { x -> items = items.mapIndexed { k, y -> if (k == editIdx) x else y }; editIdx = -1 }
+        else QuantitySheet(it.name, per, it.grams, 100, "Salva", { editIdx = -1 }, { items = items.filterIndexed { k, _ -> k != editIdx }; editIdx = -1 }) { g ->
             items = items.mapIndexed { k, x -> if (k == editIdx) x.copy(grams = g, n = per * (g / 100f)) else x }; editIdx = -1
         }
     }
@@ -208,6 +215,8 @@ internal fun GoalsPage(r: Router, b: BodyState, onBack: () -> Unit) {
     var sex by remember { mutableIntStateOf(g0.sex) }
     var act by remember { mutableIntStateOf(g0.act) }
     var obj by remember { mutableIntStateOf(1) }
+    var water by remember { mutableStateOf(t(g0.water)) }
+    var mask by remember { mutableIntStateOf(b.trainMask) }
     var calc by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val fromMacro = ((parseF(p) ?: 0f) * 4 + (parseF(cb) ?: 0f) * 4 + (parseF(fat) ?: 0f) * 9).roundToInt()
     fun calculate() {
@@ -270,6 +279,9 @@ internal fun GoalsPage(r: Router, b: BodyState, onBack: () -> Unit) {
             GlassTile(Modifier.fillMaxWidth(), Tint.blue, 2) {
                 Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
                     CField("Peso obiettivo (kg)", goal, { goal = it }, "75", number = true)
+                    CField("Acqua (ml)", water, { water = it }, "2000", number = true)
+                    Text("Allenamento", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary)
+                    ChipRow { DAYS.forEachIndexed { i, d -> Chip(d, (mask shr i) and 1 == 1) { mask = mask xor (1 shl i) } } }
                 }
             }
         }
@@ -278,9 +290,71 @@ internal fun GoalsPage(r: Router, b: BodyState, onBack: () -> Unit) {
                 r.body.saveGoals(Goals(
                     (parseF(kcal) ?: 2200f).roundToInt(), (parseF(p) ?: 0f).roundToInt(), (parseF(cb) ?: 0f).roundToInt(), (parseF(fat) ?: 0f).roundToInt(), (parseF(fiber) ?: 0f).roundToInt(),
                     ((parseF(goal) ?: 0f) * 10).roundToInt(), (parseF(height) ?: 0f).roundToInt(), sex, (parseF(age) ?: 0f).roundToInt(), act,
+                    (parseF(water) ?: 2000f).roundToInt(),
                 ))
+                if (mask != b.trainMask) r.body.setTrainMask(mask)
                 onBack()
             }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sostituzioni
+
+/** Le alternative dello stesso gruppo di [it], o nessuna se l'alimento non fa parte delle equivalenze. */
+internal fun subsFor(r: Router, it: PlanItem): List<PlanItem> {
+    val all = r.body.substitutes()
+    return all.values.firstOrNull { g -> g.any { x -> x.foodId == it.foodId } }?.filter { x -> x.foodId != it.foodId }.orEmpty()
+}
+
+/** Cambia un alimento con un equivalente (stesso gruppo, grammatura della nutrizionista) oppure ne modifica i grammi. */
+@Composable
+internal fun SubSheet(item: PlanItem, subs: List<PlanItem>, onDismiss: () -> Unit, onPick: (PlanItem) -> Unit) {
+    val c = Canone.colors
+    var g by remember { mutableStateOf(num(item.grams).replace('.', ',')) }
+    BodySheet(onDismiss) {
+        Text(item.name, style = CanoneType.title3, color = c.labelPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3), verticalAlignment = Alignment.Bottom) {
+            CField("Quantità (g)", g, { g = it }, "0", Modifier.weight(1f), number = true)
+            CButton("Salva", {
+                val v = parseF(g) ?: 0f
+                if (v > 0f && item.grams > 0f) onPick(item.copy(grams = v, n = item.n * (v / item.grams)))
+            }, kind = ButtonKind.Primary)
+        }
+        Column {
+            subs.forEachIndexed { i, x ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.lineSeparator))
+                Row(Modifier.fillMaxWidth().dropClickable({ onPick(x) }, corner = Radius.md).padding(vertical = Space.s3), horizontalArrangement = Arrangement.spacedBy(Space.s3), verticalAlignment = Alignment.CenterVertically) {
+                    Text(x.name, style = CanoneType.body, color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(num(x.grams) + " g", style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
+                    Text(num(x.n.kcal), style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubsPage(r: Router, onBack: () -> Unit) {
+    val c = Canone.colors
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val all = remember { r.body.substitutes() }
+    ScreenList("Sostituzioni") {
+        item { BackRow("Piano", "Sostituzioni", onBack) }
+        all.entries.forEachIndexed { k, (group, list) ->
+            item {
+                GlassTile(Modifier.fillMaxWidth(), Tint.blue, k) {
+                    Column(Modifier.padding(Space.s5)) {
+                        Text(group, style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.labelSecondary, modifier = Modifier.padding(bottom = Space.s2))
+                        list.forEach { x ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                                Text(x.name, style = CanoneType.body, color = c.labelPrimary, modifier = Modifier.weight(1f))
+                                Text(num(x.grams) + " g", style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

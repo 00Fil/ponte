@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Corpo sincronizzato: alimenti salvati (fd), diario dei pasti (lg), piano settimanale (sl), pesate (wt) e obiettivi (cfg).
+ * Corpo sincronizzato: alimenti salvati (fd), diario dei pasti (lg), piano settimanale (sl), pesate (wt), obiettivi (cfg),
+ * schede (rt), esercizi (ex) e serie (ws) della palestra, acqua del giorno (wa).
  * Ogni gruppo è una mappa id -> record "l'ultimo che scrive vince" (data di modifica `u`, `d: 1` se eliminato), come per Agenda e Finanze.
  * Le foto restano sul telefono che le scatta e non passano di qui.
  */
-export const GROUPS = ['fd', 'lg', 'sl', 'wt', 'cfg'];
+export const GROUPS = ['fd', 'lg', 'sl', 'wt', 'cfg', 'rt', 'ex', 'ws', 'wa'];
 
 export function mergeBody(a, b) {
   const out = {};

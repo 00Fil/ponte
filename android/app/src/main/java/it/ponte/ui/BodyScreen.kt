@@ -48,6 +48,7 @@ import it.ponte.Food
 import it.ponte.MEALS
 import it.ponte.Nut
 import it.ponte.OpenFood
+import it.ponte.PlanItem
 import it.ponte.Router
 import it.ponte.Slot
 import it.ponte.dayKey
@@ -96,6 +97,9 @@ fun BodyScreen(r: Router, sub: String?, onSub: (String?) -> Unit) {
             page == "plan" -> PlanPage(r, b) { onSub(null) }
             page == "gallery" -> GalleryPage(r, b, photos) { onSub(null) }
             page == "goals" -> GoalsPage(r, b) { onSub(null) }
+            page == "gym" -> GymPage(r, b, { onSub(null) }) { onSub(it) }
+            page != null && page.startsWith("rt:") -> WorkoutPage(r, b, page.removePrefix("rt:"), { onSub("gym") }) { onSub("exh:$it") }
+            page != null && page.startsWith("exh:") -> ExerciseHistory(b, page.removePrefix("exh:")) { onSub("gym") }
             else -> Dashboard(r, b, photos, onSub)
         }
     }
@@ -123,10 +127,11 @@ fun BodyScreen(r: Router, sub: String?, onSub: (String?) -> Unit) {
 
 // ---------------------------------------------------------------- dashboard
 
-private fun nextSlot(slots: List<Slot>): Pair<Slot, Int>? {
+private fun nextSlot(b: BodyState): Pair<Slot, Int>? {
     val cal = Calendar.getInstance()
     val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
     val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val slots = b.slots.filter { !it.train || b.training(dayKey()) }
     slots.filter { it.dow == dow && it.minute >= minute - 45 }.minByOrNull { it.minute }?.let { return it to 0 }
     for (k in 1..7) slots.filter { it.dow == (dow + k) % 7 }.minByOrNull { it.minute }?.let { return it to k }
     return null
@@ -183,9 +188,12 @@ private fun Dashboard(r: Router, b: BodyState, photos: List<String>, onSub: (Str
                 Action("+", "Pasto", true) { onSub("diary") }
                 Action("", "Piano", false, glyph = 11) { onSub("plan") }
                 Action("", "Foto", false, glyph = 22) { BodyCam.open.value = true }
+                Action("", "Palestra", false, glyph = 24) { onSub("gym") }
                 Action("", "Alimenti", false, glyph = 2) { onSub("foods") }
             }
         }
+        item { WaterCard(r, b, today) }
+        item { GymCard(r, b, today) { onSub(it) } }
         item { TimeLapseCard(r, b, photos, { onSub("gallery") }) { BodyCam.open.value = true } }
         item {
             val pts = b.weights.filter { keyTime(it.day) >= addDays(System.currentTimeMillis(), -60) }
@@ -231,7 +239,9 @@ private fun Dashboard(r: Router, b: BodyState, photos: List<String>, onSub: (Str
 @Composable
 private fun NowCard(r: Router, b: BodyState, today: String, onOpen: () -> Unit) {
     val c = Canone.colors
-    val next = nextSlot(b.slots)
+    val next = nextSlot(b)
+    var swaps by remember(next?.first?.id) { mutableStateOf(mapOf<Int, PlanItem>()) }
+    var subIdx by remember { mutableIntStateOf(-1) }
     GlassTile(Modifier.fillMaxWidth(), Tint.blue, 1, onOpen) {
         Column(Modifier.padding(Space.s5), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
             if (next == null) {
@@ -240,7 +250,8 @@ private fun NowCard(r: Router, b: BodyState, today: String, onOpen: () -> Unit) 
                     Text("Imposta", style = CanoneType.footnote.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
                 }
             } else {
-                val (s, ahead) = next
+                val (s0, ahead) = next
+                val s = s0.copy(items = s0.items.mapIndexed { i, x -> swaps[i] ?: x })
                 val tot = s.total
                 val logged = s.items.isNotEmpty() && s.items.all { i -> b.entries.any { e -> e.day == today && e.meal == s.meal && e.name == i.name && e.foodId == i.foodId } }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -252,8 +263,8 @@ private fun NowCard(r: Router, b: BodyState, today: String, onOpen: () -> Unit) 
                 }
                 Text(s.label.ifBlank { MEALS[s.meal] }, style = CanoneType.title3, color = c.labelPrimary)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    s.items.forEach { i ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    s.items.forEachIndexed { k, i ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).dropClickable({ subIdx = k }, corner = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(i.name, style = CanoneType.body, color = c.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(num(i.grams) + " g", style = CanoneType.body.copy(fontFeatureSettings = "tnum"), color = c.labelTertiary)
                         }
@@ -271,6 +282,11 @@ private fun NowCard(r: Router, b: BodyState, today: String, onOpen: () -> Unit) 
                 }
             }
         }
+    }
+    val cur = next?.first?.items?.getOrNull(subIdx)
+    if (cur != null) {
+        val subs = remember(cur.foodId) { subsFor(r, cur) }
+        SubSheet(swaps[subIdx] ?: cur, subs, { subIdx = -1 }) { x -> swaps = swaps + (subIdx to x); subIdx = -1 }
     }
 }
 

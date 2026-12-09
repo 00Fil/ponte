@@ -158,7 +158,8 @@ private fun BodyTile(r: Router, modifier: Modifier, onClick: () -> Unit) {
     val cal = Calendar.getInstance()
     val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
     val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-    val next = b.slots.firstOrNull { it.dow == dow && it.minute >= nowMin - 30 } ?: b.slots.filter { it.dow == (dow + 1) % 7 }.minByOrNull { it.minute }
+    val sl = b.slots.filter { !it.train || b.training(today) }
+    val next = sl.firstOrNull { it.dow == dow && it.minute >= nowMin - 30 } ?: b.slots.filter { it.dow == (dow + 1) % 7 && !it.train }.minByOrNull { it.minute }
     GlassTile(modifier, Tint.blue, 4, onClick) {
         Row(Modifier.fillMaxSize().padding(Space.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s4)) {
             Ring(if (g.kcal > 0) tot.kcal / g.kcal else 0f, Modifier.fillMaxHeight().aspectRatio(1f), 12f) {
