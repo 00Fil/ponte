@@ -23,12 +23,36 @@ public sealed record Food(string Id, string Name, string Brand, int Serving, Nut
 public sealed record Entry(string Id, string Day, int Meal, long Ts, string Name, double Grams, Nut N, string FoodId);
 public sealed record PlanItem(string FoodId, string Name, double Grams, Nut N);
 /// <summary>Un pasto del piano: Dow 0 lunedì … 6 domenica, Minute dalla mezzanotte.</summary>
-public sealed record Slot(string Id, int Dow, int Minute, int Meal, string Label, List<PlanItem> Items)
+public sealed record Slot(string Id, int Dow, int Minute, int Meal, string Label, List<PlanItem> Items, bool Train = false)
 {
     public Nut Total => Items.Aggregate(default(Nut), (a, i) => a + i.N);
 }
 public sealed record Weigh(string Day, int Kg10) { public double Kg => Kg10 / 10.0; }
-public sealed record Goals(int Kcal = 2200, int P = 140, int C = 250, int F = 70, int Fiber = 30, int GoalKg10 = 0, int Height = 0, int Sex = 0, int Age = 0, int Act = 1);
+public sealed record Goals(int Kcal = 2200, int P = 140, int C = 250, int F = 70, int Fiber = 30, int GoalKg10 = 0, int Height = 0, int Sex = 0, int Age = 0, int Act = 1, int Water = 2000);
+
+/// <summary>Palestra: schede, esercizi (serie, ripetizioni obiettivo, aumento e recupero) e serie fatte. Pesi in decimi di kg.</summary>
+public sealed record Routine(string Id, string Name, int Order);
+public sealed record Exercise(string Id, string Routine, string Name, int Sets, int Lo, int Hi, int Step10, int Rest, int Order);
+public sealed record GymSet(string Id, string Day, string Ex, string Name, int Reps, int Kg10, long Ts)
+{
+    public double E1rm => Kg10 / 10.0 * (1 + Reps / 30.0);
+}
+/// <summary>Carico da battere oggi (doppia progressione): si sale quando tutte le serie arrivano al massimo delle ripetizioni.</summary>
+public sealed record Target(int Kg10, int Reps, string? LastDay, List<GymSet> Last, bool Up)
+{
+    public static string Key(string name) => name.Trim().ToLowerInvariant();
+    public static Target Of(Exercise e, List<GymSet> sets, string today)
+    {
+        var hist = sets.Where(s => Key(s.Name) == Key(e.Name) && string.CompareOrdinal(s.Day, today) < 0).GroupBy(s => s.Day).ToDictionary(g => g.Key, g => g.OrderBy(x => x.Ts).ToList());
+        if (hist.Count == 0) return new Target(0, e.Lo, null, new(), false);
+        var lastDay = hist.Keys.Max(StringComparer.Ordinal)!;
+        var last = hist[lastDay];
+        var top = last.Max(x => x.Kg10);
+        var atTop = last.Where(x => x.Kg10 == top).ToList();
+        var done = atTop.Count >= e.Sets && atTop.All(x => x.Reps >= e.Hi);
+        return done ? new Target(top + e.Step10, e.Lo, lastDay, last, true) : new Target(top, Math.Clamp(atTop.Min(x => x.Reps) + 1, e.Lo, e.Hi), lastDay, last, false);
+    }
+}
 
 public sealed class BodyState
 {
@@ -37,6 +61,18 @@ public sealed class BodyState
     public List<Slot> Slots { get; init; } = new();
     public List<Weigh> Weights { get; init; } = new();
     public Goals Goals { get; init; } = new();
+    public List<Routine> Routines { get; init; } = new();
+    public List<Exercise> Exercises { get; init; } = new();
+    public List<GymSet> Sets { get; init; } = new();
+    public Dictionary<string, int> Water { get; init; } = new();
+    public int TrainMask { get; init; } = 0b0011111;
+
+    /// <summary>Giorno di allenamento: previsto nella settimana oppure con serie registrate.</summary>
+    public bool Training(string day)
+    {
+        var dow = ((int)BodyStore.KeyTime(day).DayOfWeek + 6) % 7;
+        return ((TrainMask >> dow) & 1) == 1 || Sets.Any(s => s.Day == day);
+    }
 }
 
 /// <summary>
@@ -46,7 +82,7 @@ public sealed class BodyState
 public sealed class BodyStore
 {
     public static readonly string[] Meals = { "Colazione", "Pranzo", "Cena", "Spuntino" };
-    private static readonly string[] Groups = { "fd", "lg", "sl", "wt", "cfg" };
+    private static readonly string[] Groups = { "fd", "lg", "sl", "wt", "cfg", "rt", "ex", "ws", "wa" };
 
     private readonly Router _r;
     private readonly string _file = Path.Combine(Settings.Dir, "body.json");
@@ -78,6 +114,7 @@ public sealed class BodyStore
         return 0;
     }
     private static double Dbl(JsonNode? n, double def = 0) => n is JsonValue v && v.TryGetValue<double>(out var d) ? d : n is JsonValue w && w.TryGetValue<long>(out var l) ? l : def;
+    private static int I(JsonObject o, string k, int def) => o[k] != null ? (int)Num(o[k]) : def;
     private static string Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
     private bool Merge(JsonObject o)
@@ -117,10 +154,15 @@ public sealed class BodyStore
                     var items = new List<PlanItem>();
                     if (kv.Value["it"] is JsonArray a)
                         foreach (var x in a.OfType<JsonObject>()) items.Add(new PlanItem(Str(x["f"]), Str(x["n"]), Dbl(x["g"]), Nut.Of(x["v"])));
-                    return new Slot(kv.Key, (int)Num(kv.Value["w"]), (int)Num(kv.Value["h"]), (int)Num(kv.Value["m"]), Str(kv.Value["l"]), items);
+                    return new Slot(kv.Key, (int)Num(kv.Value["w"]), (int)Num(kv.Value["h"]), (int)Num(kv.Value["m"]), Str(kv.Value["l"]), items, Num(kv.Value["tr"]) == 1);
                 }).OrderBy(s => s.Dow).ThenBy(s => s.Minute).ToList(),
                 Weights = Live("wt").Select(kv => new Weigh(kv.Key, (int)Num(kv.Value["k"]))).Where(w => w.Kg10 > 0).OrderBy(w => w.Day, StringComparer.Ordinal).ToList(),
-                Goals = cfg == null ? new Goals() : new Goals(CI("k", 2200), CI("p", 140), CI("c", 250), CI("f", 70), CI("fi", 30), CI("gw", 0), CI("h", 0), CI("sx", 0), CI("a", 0), CI("ac", 1)),
+                Goals = cfg == null ? new Goals() : new Goals(CI("k", 2200), CI("p", 140), CI("c", 250), CI("f", 70), CI("fi", 30), CI("gw", 0), CI("h", 0), CI("sx", 0), CI("a", 0), CI("ac", 1), CI("wa", 2000)),
+                Routines = Live("rt").Select(kv => new Routine(kv.Key, Str(kv.Value["n"]), (int)Num(kv.Value["o"]))).OrderBy(x => x.Order).ThenBy(x => x.Name).ToList(),
+                Exercises = Live("ex").Select(kv => new Exercise(kv.Key, Str(kv.Value["r"]), Str(kv.Value["n"]), I(kv.Value, "s", 3), I(kv.Value, "lo", 8), I(kv.Value, "hi", 12), I(kv.Value, "st", 25), I(kv.Value, "rs", 90), (int)Num(kv.Value["o"]))).OrderBy(x => x.Order).ToList(),
+                Sets = Live("ws").Select(kv => new GymSet(kv.Key, Str(kv.Value["d"]), Str(kv.Value["e"]), Str(kv.Value["n"]), (int)Num(kv.Value["r"]), (int)Num(kv.Value["k"]), Num(kv.Value["t"]))).OrderBy(x => x.Ts).ToList(),
+                Water = Live("wa").ToDictionary(kv => kv.Key, kv => (int)Num(kv.Value["ml"])),
+                TrainMask = _doc["cfg"].TryGetValue("tr", out var tr) && Num(tr["d"]) != 1 && tr["m"] != null ? (int)Num(tr["m"]) : 0b0011111,
             };
         }
         _r.Raise();
@@ -208,10 +250,9 @@ public sealed class BodyStore
         _ = Task.Run(async () =>
         {
             await Task.Delay(5000);
-            var first = true;
             while (true)
             {
-                try { await Push(); if (first) { first = false; LoadPreset(); } } catch (Exception) { }
+                try { await Push(); } catch (Exception) { }
                 await Task.Delay(TimeSpan.FromMinutes(5));
             }
         });
@@ -245,7 +286,7 @@ public sealed class BodyStore
 
     private static JsonObject SlotJson(Slot s) => new()
     {
-        ["w"] = s.Dow, ["h"] = s.Minute, ["m"] = s.Meal, ["l"] = s.Label,
+        ["w"] = s.Dow, ["h"] = s.Minute, ["m"] = s.Meal, ["l"] = s.Label, ["tr"] = s.Train ? 1 : 0,
         ["it"] = new JsonArray(s.Items.Select(i => (JsonNode)new JsonObject { ["f"] = i.FoodId, ["n"] = i.Name, ["g"] = i.Grams, ["v"] = i.N.ToJson() }).ToArray()),
     };
 
@@ -261,57 +302,38 @@ public sealed class BodyStore
 
     public void SaveGoals(Goals g) => Mutate(() => Put("cfg", "g", new JsonObject
     {
-        ["k"] = g.Kcal, ["p"] = g.P, ["c"] = g.C, ["f"] = g.F, ["fi"] = g.Fiber, ["gw"] = g.GoalKg10, ["h"] = g.Height, ["sx"] = g.Sex, ["a"] = g.Age, ["ac"] = g.Act,
+        ["k"] = g.Kcal, ["p"] = g.P, ["c"] = g.C, ["f"] = g.F, ["fi"] = g.Fiber, ["gw"] = g.GoalKg10, ["h"] = g.Height, ["sx"] = g.Sex, ["a"] = g.Age, ["ac"] = g.Act, ["wa"] = g.Water,
     }));
 
-    // ---------------------------------------------------------------- piano su misura
+    // ---------------------------------------------------------------- acqua e palestra
 
-    private static int JavaHash(string s) { var h = 0; foreach (var ch in s) h = unchecked(31 * h + ch); return h; }
+    public void AddWater(string day, int ml) => Mutate(() => Put("wa", day, new JsonObject { ["ml"] = Math.Max(0, (State.Water.TryGetValue(day, out var v) ? v : 0) + ml) }));
+    public void SetTrainMask(int m) => Mutate(() => Put("cfg", "tr", new JsonObject { ["m"] = m }));
 
-    /// <summary>Una sola volta, a piano vuoto: stessi obiettivi, alimenti CREA e pasti caricati su Android.</summary>
-    private void LoadPreset()
+    public string SaveRoutine(Routine r)
     {
-        var flag = Path.Combine(Settings.Dir, "body_preset_v1");
-        if (File.Exists(flag)) return;
-        try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(flag, "1"); } catch (Exception) { }
-        if (State.Slots.Count > 0) return;
-        var foods = new Dictionary<string, Food>();
-        PlanItem Pi(string display, string crea, int g)
-        {
-            var id = "";
-            var b = Foods.Crea(crea);
-            if (b != null) { id = "p" + ((uint)JavaHash(crea)).ToString("x"); foods[id] = b with { Id = id, Name = display, Brand = "CREA" }; }
-            return new PlanItem(id, display, g, (b?.Per100 ?? default) * (g / 100.0));
-        }
-        PlanItem Frutta(int d) => (d % 3) switch { 0 => Pi("Mela", "Mele, fresche, golden", 150), 1 => Pi("Banana", "Banane, fresche", 120), _ => Pi("Arancia", "Arance Tarocco, fresche", 150) };
-        var slots = new List<Slot>();
-        for (var d = 0; d <= 6; d++)
-        {
-            var toast = d % 2 == 0;
-            var colaz = toast
-                ? new List<PlanItem> { Pi("Pane bianco", "Pane bianco", 80), Pi("Prosciutto cotto", "Prosciutto cotto, sgrassato", 50), Pi("Grana Padano", "Grana Padano, DOP", 20) }
-                : new List<PlanItem> { Pi("Fette biscottate", "Fette biscottate", 50), Pi("Marmellata", "Marmellata", 30), Frutta(d) };
-            slots.Add(new Slot($"pl{d}a", d, 7 * 60, 0, toast ? "Toast" : "Colazione dolce", colaz));
-            slots.Add(new Slot($"pl{d}b", d, 10 * 60 + 30, 3, "Spuntino", new() { Frutta(d + 1), Pi("Grana Padano", "Grana Padano, DOP", 30) }));
-            var carb = d % 2 == 0 ? Pi("Pasta", "Pasta di semola", 100) : Pi("Riso", "Riso, brillato", 90);
-            var prot = d >= 5 ? Pi("Tacchino", "Tacchino, fesa, crudo", 200) : Pi("Pollo", "Pollo, petto, crudo", 200);
-            slots.Add(new Slot($"pl{d}c", d, 13 * 60, 1, "Pranzo", new() { carb, prot, Pi("Olio d'oliva", "Olio di oliva extra vergine", 10), Pi("Pomodori", "Pomodori, da insalata, freschi", 200) }));
-            slots.Add(new Slot($"pl{d}d", d, 16 * 60, 3, "Merenda", new() { Pi("Pane bianco", "Pane bianco", 80), Pi("Tacchino arrosto", "Tacchino, fesa, cotta, al forno", 60), Frutta(d + 2) }));
-            var uova = d == 0 || d == 3 || d == 6;
-            var cena = uova
-                ? new List<PlanItem> { Pi("Uova", "Uova di gallina, intero", 180), Pi("Patate", "Patate, crude", 300), Pi("Olio d'oliva", "Olio di oliva extra vergine", 10), Pi("Zucchine", "Zucchine, crude", 200), Pi("Pane bianco", "Pane bianco", 40) }
-                : new List<PlanItem> { Pi("Pollo", "Pollo, petto, crudo", 200), Pi("Patate", "Patate, crude", 300), Pi("Olio d'oliva", "Olio di oliva extra vergine", 10), Pi("Carote", "Carote, crude", 200), Pi("Pane bianco", "Pane bianco", 40) };
-            slots.Add(new Slot($"pl{d}e", d, 20 * 60 + 30, 2, uova ? "Frittata" : "Cena", cena));
-        }
-        var noGoals = State.Goals.Height == 0;
-        var today = DayKey();
-        var noWeight = State.Weights.All(w => w.Day != today);
-        Mutate(() =>
-        {
-            foreach (var f in foods.Values) Put("fd", f.Id, new JsonObject { ["n"] = f.Name, ["b"] = f.Brand, ["s"] = f.Serving, ["v"] = f.Per100.ToJson() });
-            foreach (var s in slots) Put("sl", s.Id, SlotJson(s));
-            if (noGoals) Put("cfg", "g", new JsonObject { ["k"] = 2350, ["p"] = 165, ["c"] = 260, ["f"] = 75, ["fi"] = 30, ["gw"] = 795, ["h"] = 186, ["sx"] = 0, ["a"] = 19, ["ac"] = 3 });
-            if (noWeight) Put("wt", today, new JsonObject { ["k"] = 886 });
-        });
+        var id = r.Id.Length > 0 ? r.Id : NewId();
+        var order = r.Id.Length > 0 ? r.Order : (State.Routines.Count > 0 ? State.Routines.Max(x => x.Order) + 1 : 0);
+        Mutate(() => Put("rt", id, new JsonObject { ["n"] = r.Name, ["o"] = order }));
+        return id;
     }
+    public void RemoveRoutine(string id) => Mutate(() => { Del("rt", id); foreach (var e in State.Exercises.Where(x => x.Routine == id)) Del("ex", e.Id); });
+
+    private static JsonObject ExJson(Exercise e, int order) => new()
+    {
+        ["r"] = e.Routine, ["n"] = e.Name, ["s"] = e.Sets, ["lo"] = e.Lo, ["hi"] = e.Hi, ["st"] = e.Step10, ["rs"] = e.Rest, ["o"] = order,
+    };
+    public void SaveExercise(Exercise e)
+    {
+        var id = e.Id.Length > 0 ? e.Id : NewId();
+        var mine = State.Exercises.Where(x => x.Routine == e.Routine).ToList();
+        var order = e.Id.Length > 0 ? e.Order : (mine.Count > 0 ? mine.Max(x => x.Order) + 1 : 0);
+        Mutate(() => Put("ex", id, ExJson(e, order)));
+    }
+    public void RemoveExercise(string id) => Mutate(() => Del("ex", id));
+    public void AddSet(string day, Exercise e, int reps, int kg10) =>
+        Mutate(() => Put("ws", NewId(), new JsonObject { ["d"] = day, ["e"] = e.Id, ["n"] = e.Name, ["r"] = reps, ["k"] = kg10, ["t"] = Now }));
+    public void UpdateSet(GymSet s, int reps, int kg10) =>
+        Mutate(() => Put("ws", s.Id, new JsonObject { ["d"] = s.Day, ["e"] = s.Ex, ["n"] = s.Name, ["r"] = reps, ["k"] = kg10, ["t"] = s.Ts }));
+    public void RemoveSet(string id) => Mutate(() => Del("ws", id));
 }

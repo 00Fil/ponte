@@ -44,6 +44,9 @@ public sealed partial class MainWindow
             case "plan": BdPlan(h); break;
             case "goals": BdGoals(h); break;
             case "gallery": BdGallery(h); break;
+            case "gym": BdGym(h); break;
+            case "rt": BdWorkout(h); break;
+            case "exh": BdExHistory(h); break;
             default: BdDashboard(h); break;
         }
     }
@@ -105,11 +108,14 @@ public sealed partial class MainWindow
             Round("+", "Pasto", true, () => { _bdDay = today; BdGo("diary"); }),
             Round(Tab.Calendar, "Piano", false, () => BdGo("plan")),
             Round(Tab.Camera, "Foto", false, OpenBodyCamera),
+            Round(Tab.Dumbbell, "Palestra", false, () => BdGo("gym")),
             Round(Tab.Clipboard, "Alimenti", false, () => BdGo("foods")));
         acts.HorizontalAlignment = HorizontalAlignment.Center;
         acts.Margin = new Thickness(0, 4, 0, 4);
         var lapse = BdLapseCard(b);
         var weight = BdWeight(b, today);
+        var water = BdWater(b, today);
+        var gym = BdGymTile(b, today);
 
         // ultimi sette giorni
         var days = Enumerable.Range(0, 7).Select(i => DateTime.Today.AddDays(i - 6)).ToList();
@@ -119,9 +125,9 @@ public sealed partial class MainWindow
             BdWeek(b, days)), new Thickness(24));
 
         var n = Spread;
-        if (n == 1) foreach (var block in new UIElement[] { summary, meal, acts, lapse, weight, week }) h.Children.Add(block);
-        else if (n == 2) h.Children.Add(Even(new UIElement[] { summary, meal, acts }, new UIElement[] { lapse, weight, week }));
-        else h.Children.Add(Even(new UIElement[] { summary, acts }, new UIElement[] { meal, lapse }, new UIElement[] { weight, week }));
+        if (n == 1) foreach (var block in new UIElement[] { summary, meal, acts, water, gym, lapse, weight, week }) h.Children.Add(block);
+        else if (n == 2) h.Children.Add(Even(new UIElement[] { summary, meal, acts, water }, new UIElement[] { gym, lapse, weight, week }));
+        else h.Children.Add(Even(new UIElement[] { summary, acts, water }, new UIElement[] { meal, gym }, new UIElement[] { lapse, weight, week }));
     }
 
     /// <summary>Riquadro di vetro cliccabile a tutta larghezza.</summary>
@@ -144,11 +150,13 @@ public sealed partial class MainWindow
     {
         var dow = ((int)DateTime.Today.DayOfWeek + 6) % 7;
         var nowMin = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
-        var next = b.Slots.Where(s => s.Dow == dow && s.Minute >= nowMin - 45).MinBy(s => s.Minute);
+        var train = b.Training(today);
+        var slotsAll = b.Slots.Where(s => !s.Train || train).ToList();
+        var next = slotsAll.Where(s => s.Dow == dow && s.Minute >= nowMin - 45).MinBy(s => s.Minute);
         var ahead = 0;
         for (var k = 1; next == null && k <= 7; k++)
         {
-            next = b.Slots.Where(s => s.Dow == (dow + k) % 7).MinBy(s => s.Minute);
+            next = b.Slots.Where(s => s.Dow == (dow + k) % 7 && !s.Train).MinBy(s => s.Minute);
             ahead = k;
         }
         if (next == null)
@@ -432,7 +440,7 @@ public sealed partial class MainWindow
         {
             var slot = s;
             var p = new StackPanel { Spacing = 6 };
-            p.Children.Add(T($"{BdClock(slot.Minute)}  {slot.Label}", 17, "LabelPrimary", true));
+            p.Children.Add(T($"{BdClock(slot.Minute)}  {slot.Label}" + (slot.Train ? "  ·  allenamento" : ""), 17, "LabelPrimary", true));
             foreach (var i in slot.Items) p.Children.Add(T($"{i.Name} · {BdN(i.Grams)} g · {BdN(i.N.Kcal)} kcal", 13, "LabelSecondary"));
             var t = slot.Total;
             p.Children.Add(T($"{BdN(t.Kcal)} kcal · P {BdN(t.P)} · C {BdN(t.C)} · G {BdN(t.F)}", 13, "LabelTertiary"));
@@ -455,6 +463,8 @@ public sealed partial class MainWindow
         var goal = Box(g0.GoalKg10 > 0 ? BdG(g0.GoalKg10 / 10.0) : "");
         var height = Box(g0.Height > 0 ? g0.Height.ToString(It) : "");
         var age = Box(g0.Age > 0 ? g0.Age.ToString(It) : "");
+        var water = Box(g0.Water.ToString(It));
+        var mask = _r.Bd.State.TrainMask;
         var form = new StackPanel { Spacing = 14 };
         form.Children.Add(Field("Calorie al giorno", kcal));
         form.Children.Add(Field("Proteine (g)", p));
@@ -464,6 +474,16 @@ public sealed partial class MainWindow
         form.Children.Add(Field("Peso obiettivo (kg)", goal));
         form.Children.Add(Field("Altezza (cm)", height));
         form.Children.Add(Field("Età", age));
+        form.Children.Add(Field("Acqua (ml)", water));
+        form.Children.Add(Semi("Allenamento", 13, "LabelSecondary"));
+        var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        void Days()
+        {
+            days.Children.Clear();
+            for (var i = 0; i < 7; i++) { var k = i; days.Children.Add(Chip(BdDays[k], ((mask >> k) & 1) == 1, () => { mask ^= 1 << k; Days(); })); }
+        }
+        Days();
+        form.Children.Add(days);
         h.Children.Add(Panelled(form));
         int I(TextBox t, int def) => BdParse(t.Text) is { } d ? (int)Math.Round(d) : def;
         var save = Btn("Salva", () =>
@@ -471,8 +491,9 @@ public sealed partial class MainWindow
             _r.Bd.SaveGoals(g0 with
             {
                 Kcal = I(kcal, g0.Kcal), P = I(p, g0.P), C = I(c, g0.C), F = I(f, g0.F), Fiber = I(fi, g0.Fiber),
-                GoalKg10 = BdParse(goal.Text) is { } gw ? (int)Math.Round(gw * 10) : 0, Height = I(height, 0), Age = I(age, 0),
+                GoalKg10 = BdParse(goal.Text) is { } gw ? (int)Math.Round(gw * 10) : 0, Height = I(height, 0), Age = I(age, 0), Water = I(water, 2000),
             });
+            if (mask != _r.Bd.State.TrainMask) _r.Bd.SetTrainMask(mask);
             BdGo(null);
         }, "PrimaryButton");
         save.HorizontalAlignment = HorizontalAlignment.Stretch;

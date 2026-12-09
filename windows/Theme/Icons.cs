@@ -12,7 +12,7 @@ public static class Tab
 {
     public const int House = 0, Devices = 1, Clipboard = 2, Images = 3, Headphones = 4, Settings = 5, Wallet = 6, Upload = 7, Drive = 8,
         Banknote = 9, Shield = 10, Calendar = 11, Cap = 12, Sun = 13, Moon = 14, Contrast = 15, History = 16, Radio = 17, Scan = 18,
-        Expand = 19, Shrink = 20, Activity = 21, Camera = 22, Flame = 23;
+        Expand = 19, Shrink = 20, Activity = 21, Camera = 22, Flame = 23, Dumbbell = 24, Droplet = 25;
 }
 
 /// <summary>Icone d'azione: stessi tracciati di Ico su Android.</summary>
@@ -59,6 +59,8 @@ public static class Icons
         new[] { "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" },
         new[] { "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z", Circ(12, 13, 3) },
         new[] { "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" },
+        new[] { "M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z", "m2.5 21.5 1.4-1.4", "m20.1 3.9 1.4-1.4", "M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z", "m9.6 14.4 4.8-4.8" },
+        new[] { "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" },
     };
 
     private const string FolderPath = "M3 8Q3 6 5 6H9L11 8.5H19Q21 8.5 21 10.5V17Q21 19 19 19H5Q3 19 3 17Z";
