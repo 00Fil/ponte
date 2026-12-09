@@ -55,6 +55,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Relay Cucina: seconda icona, solo il Corpo a tutto schermo per il tablet in cucina. -->
+        <activity
+            android:name=".KitchenActivity"
+            android:exported="true"
+            android:label="Relay Cucina"
+            android:taskAffinity="it.ponte.kitchen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Legge gli appunti mentre è in primo piano (unico modo consentito da Android) e si chiude. -->
         <activity
             android:name=".ClipSendActivity"
