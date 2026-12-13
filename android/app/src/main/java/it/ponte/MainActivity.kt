@@ -92,7 +92,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Notify.foreground = true
-        Ponte.ensure(this).clipLog.onForeground()
+        // senza bloccare: se il Router non è ancora pronto ci pensa il thread che lo crea
+        Ponte.router?.clipLog?.onForeground()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
         if (ready.value == null) Thread {
             val rt = Ponte.ensure(applicationContext)
             it.ponte.ui.MoneyPrivacy.hidden = rt.prefs.hideMoney
-            runOnUiThread { ready.value = rt }
+            runOnUiThread { ready.value = rt; if (Notify.foreground) rt.clipLog.onForeground() }
         }.start() else it.ponte.ui.MoneyPrivacy.hidden = ready.value!!.prefs.hideMoney
         if (intent?.getStringExtra("tab") == "cams") Cams.ui.value = true
         setContent { PonteTheme { ready.value?.let { PonteApp(it) } } }

@@ -70,44 +70,71 @@ class NowPlaying(val title: String, val artist: String, val app: String, val art
 
 val LocalNowPlaying = androidx.compose.runtime.compositionLocalOf<NowPlaying?> { null }
 
-@Composable
-fun rememberNowPlaying(): NowPlaying? {
-    val ctx = LocalContext.current
-    var np by remember { mutableStateOf<NowPlaying?>(null) }
-    DisposableEffect(Unit) {
+/**
+ * Un solo osservatore delle sessioni multimediali per tutta l'app, condiviso da chi mostra il brano in riproduzione.
+ * Legge i metadati (e la copertina, che arriva da un altro processo ed è pesante) solo quando cambiano davvero,
+ * riduce la copertina una volta sola e aggiorna lo stato solo se qualcosa di visibile è cambiato.
+ */
+object NowPlayingHub {
+    val state = mutableStateOf<NowPlaying?>(null)
+    private var users = 0
+    private var stop: (() -> Unit)? = null
+
+    fun acquire(ctx: Context) { if (users++ == 0) stop = watch(ctx.applicationContext) }
+    fun release() { if (users > 0 && --users == 0) { stop?.invoke(); stop = null; state.value = null } }
+
+    /** Copertina al massimo di 640 px di lato: basta per lo schermo intero e pesa al più 1,6 MB. */
+    private fun shrink(b: Bitmap?): Bitmap? {
+        if (b == null) return null
+        val side = maxOf(b.width, b.height)
+        if (side <= 640) return b
+        val k = 640f / side
+        return try { Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) } catch (_: Throwable) { null }
+    }
+
+    private fun watch(ctx: Context): () -> Unit {
         val msm = ctx.getSystemService(MediaSessionManager::class.java)
         val comp = ComponentName(ctx, NotifListener::class.java)
         val main = Handler(Looper.getMainLooper())
+        val labels = HashMap<String, String>()
+        val meta = HashMap<MediaController, MediaMetadata?>()
+        var artSrc: MediaMetadata? = null
+        var art: Bitmap? = null
         var ctrl: MediaController? = null
-        fun refresh() {
-            val c = ctrl
-            np = c?.metadata?.let { m ->
-                val label = try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(c.packageName, 0)).toString() } catch (_: Exception) { c.packageName }
-                NowPlaying(
-                    m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "", m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: "", label,
-                    m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART),
-                    c.playbackState?.state == PlaybackState.STATE_PLAYING, c,
-                )
-            }
-        }
-        // Una callback su OGNI sessione attiva: quando una qualsiasi parte, si ferma o cambia brano si ri-sceglie quella giusta
-        // (prima quella che suona). Così il player segue davvero quello che senti, anche se cambi app.
         var all: List<MediaController> = emptyList()
         val cbs = HashMap<MediaController, MediaController.Callback>()
+        fun label(pkg: String) = labels.getOrPut(pkg) {
+            try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
+        }
+        fun refresh() {
+            val c = ctrl
+            val m = c?.let { meta.getOrPut(it) { it.metadata } }
+            if (c == null || m == null) { if (state.value != null) state.value = null; return }
+            if (m !== artSrc) { artSrc = m; art = shrink(m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)) }
+            val title = m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+            val artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""
+            val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+            val old = state.value
+            if (old != null && old.controller === c && old.title == title && old.artist == artist && old.playing == playing && old.art === art) return
+            state.value = NowPlaying(title, artist, label(c.packageName), art, playing, c)
+        }
         fun choose() {
             ctrl = all.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
                 ?: all.firstOrNull { it.packageName == ctrl?.packageName } ?: all.firstOrNull()
             refresh()
         }
         fun pick(list: List<MediaController>?) {
+            val next = list.orEmpty()
+            // la stessa lista di sessioni di prima: niente da riregistrare, basta riscegliere
+            if (next.size == all.size && next.zip(all).all { (a, b) -> a.sessionToken == b.sessionToken }) { choose(); return }
             cbs.forEach { (c, cb) -> try { c.unregisterCallback(cb) } catch (_: Exception) {} }
-            cbs.clear()
-            all = list.orEmpty()
+            cbs.clear(); meta.clear()
+            all = next
             all.forEach { c ->
                 val cb = object : MediaController.Callback() {
-                    override fun onMetadataChanged(metadata: MediaMetadata?) = choose()
+                    override fun onMetadataChanged(metadata: MediaMetadata?) { meta[c] = metadata; choose() }
                     override fun onPlaybackStateChanged(state: PlaybackState?) = choose()
-                    override fun onSessionDestroyed() { all = all - c; choose() }
+                    override fun onSessionDestroyed() { all = all - c; meta.remove(c); choose() }
                 }
                 c.registerCallback(cb, main); cbs[c] = cb
             }
@@ -118,13 +145,20 @@ fun rememberNowPlaying(): NowPlaying? {
         // rete di sicurezza: alcune app non avvisano dei cambi, si riallinea ogni 3 secondi
         val poll = object : Runnable { override fun run() { try { pick(msm.getActiveSessions(comp)) } catch (_: Exception) {}; main.postDelayed(this, 3000) } }
         main.postDelayed(poll, 3000)
-        onDispose {
+        return {
             main.removeCallbacks(poll)
             try { msm.removeOnActiveSessionsChangedListener(l) } catch (_: Exception) {}
             cbs.forEach { (c, cb) -> try { c.unregisterCallback(cb) } catch (_: Exception) {} }
+            cbs.clear(); meta.clear(); art = null; artSrc = null
         }
     }
-    return np
+}
+
+@Composable
+fun rememberNowPlaying(): NowPlaying? {
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) { NowPlayingHub.acquire(ctx); onDispose { NowPlayingHub.release() } }
+    return NowPlayingHub.state.value
 }
 
 /** Dove esce l'audio adesso: le cuffie Bluetooth se ci sono, altrimenti l'altoparlante. */

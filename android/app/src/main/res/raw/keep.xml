@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banconote e monete cercate per nome (getIdentifier): da non togliere quando si riducono le risorse. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/eur_*" />

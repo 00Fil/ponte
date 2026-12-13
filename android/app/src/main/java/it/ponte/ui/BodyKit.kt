@@ -152,17 +152,22 @@ internal fun Stat(label: String, value: String, modifier: Modifier = Modifier, t
 // ---------------------------------------------------------------- immagini
 
 internal object BodyImages {
-    private val cache = object : LruCache<String, ImageBitmap>(120) {}
-    fun get(f: File, maxSide: Int = 0): ImageBitmap? {
+    /** Cache a peso (byte), non a numero: al massimo un ottavo della memoria concessa all'app. */
+    private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+    fun get(f: File, maxSide0: Int = 0): ImageBitmap? {
+        // mai a piena risoluzione: lo schermo più grande non mostra più di 2000 px
+        val maxSide = if (maxSide0 <= 0) 2000 else maxSide0
         if (!f.exists()) return null
         val key = f.path + "|" + f.lastModified() + "|" + maxSide
         cache.get(key)?.let { return it }
         val opt = BitmapFactory.Options()
-        if (maxSide > 0) {
+        run {
             opt.inJustDecodeBounds = true
             BitmapFactory.decodeFile(f.path, opt)
             var s = 1
-            while (opt.outHeight / (s * 2) >= maxSide) s *= 2
+            while (maxOf(opt.outHeight, opt.outWidth) / (s * 2) >= maxSide) s *= 2
             opt.inJustDecodeBounds = false; opt.inSampleSize = s
         }
         val bmp: Bitmap = BitmapFactory.decodeFile(f.path, opt) ?: return null

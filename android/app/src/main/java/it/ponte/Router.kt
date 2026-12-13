@@ -78,7 +78,11 @@ class Router(val ctx: Context, val prefs: Prefs) {
         }
     }
 
+    @Volatile private var started = false
+
     fun start() {
+        if (started) return
+        started = true
         clipboard.start()
         headphones.start()
         media.start()

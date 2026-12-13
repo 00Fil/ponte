@@ -35,7 +35,10 @@ class PonteService : Service() {
             .setOngoing(true)
             .build()
         ServiceCompat.startForeground(this, 1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        Ponte.ensure(this).start()
+        // Il Router legge dal disco tutti gli archivi: lo si crea fuori dal thread principale e lo si avvia sul principale,
+        // così l'apertura dell'app non resta ferma ad aspettarlo.
+        val main = android.os.Handler(mainLooper)
+        Thread({ val r = Ponte.ensure(applicationContext); main.post { r.start() } }, "relay-start").start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY

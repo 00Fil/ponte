@@ -41,9 +41,11 @@ android {
         debug {
             if (fixedSigning) signingConfig = signingConfigs.getByName("ponte")
         }
+        // Si distribuisce la release: niente modalità debug (Compose e ART girano interpretati e lenti) e codice ridotto da R8.
         release {
-            if (fixedSigning) signingConfig = signingConfigs.getByName("ponte")
+            signingConfig = if (fixedSigning) signingConfigs.getByName("ponte") else signingConfigs.getByName("debug")
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

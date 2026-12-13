@@ -47,10 +47,20 @@ object DevicePics {
         val pic by produceState(mem[key], id, v) {
             if (id == null) { value = null; return@produceState }
             if (mem.containsKey(key)) { value = mem[key]; return@produceState }
-            val b = withContext(Dispatchers.IO) { file(ctx, id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
+            val b = withContext(Dispatchers.IO) { file(ctx, id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = sample(it.path) })?.asImageBitmap() } }
+            mem.keys.removeAll { !it.endsWith("@$v") }
             mem[key] = b
             value = b
         }
         return pic
     }
+}
+
+/** Riduzione per le foto dei dispositivi: bastano 512 px di lato. */
+private fun sample(path: String): Int {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, o)
+    var s = 1
+    while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 512) s *= 2
+    return s
 }
