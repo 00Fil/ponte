@@ -129,36 +129,65 @@ public sealed partial class MainWindow
         return b;
     }
 
-    /// <summary>Tieni premuto (dito o mouse) o clic destro: come la pressione lunga su Android. Ritorna true se il clic va ignorato.</summary>
+    /// <summary>Stato di una pressione lunga: lo tengono vivo solo i gestori dell'elemento.</summary>
+    private sealed class PressState
+    {
+        public PressState(Action action) => Action = action;
+        public readonly Action Action;
+        public bool Fired;
+        public Windows.Foundation.Point Origin;
+    }
+
+    /// <summary>Il timer arriva allo stato solo con un riferimento debole: l'azione può toccare elementi senza trattenerli.</summary>
+    private sealed class PressTick
+    {
+        private readonly WeakReference<PressState> _state;
+        public PressTick(PressState state) => _state = new WeakReference<PressState>(state);
+
+        public void OnTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+        {
+            if (!_state.TryGetTarget(out var state)) return;
+            state.Fired = true;
+            state.Action();
+        }
+    }
+
+    /// <summary>
+    /// Tieni premuto (dito o mouse) o clic destro: come la pressione lunga su Android. Ritorna true se il clic va ignorato.
+    /// Il timer non è un oggetto XAML: il suo gestore è una radice per il garbage collector finché il timer esiste. Prima lo stesso
+    /// gestore catturava l'elemento (stessa chiusura), quindi né l'elemento né tutto ciò che contiene si liberavano più: ogni ridisegno
+    /// della Home lasciava in memoria tutti i suoi riquadri (misurati 1877 timer e altrettanti riquadri vivi dopo un'ora).
+    /// Ora i gestori usano il mittente e il timer arriva allo stato solo con un riferimento debole.
+    /// </summary>
     private Func<bool> LongPress(FrameworkElement el, Action action)
     {
-        var fired = false;
+        var state = new PressState(action);
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(450);
         timer.IsRepeating = false;
-        var origin = new Windows.Foundation.Point();
-        timer.Tick += (_, _) => { fired = true; action(); };
-        el.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        timer.Tick += new PressTick(state).OnTick;
+        el.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((s, e) =>
         {
+            var self = (UIElement)s;
             // un tasto interno al riquadro fa il suo, non apre il pannello
-            for (var o = e.OriginalSource as DependencyObject; o != null && !ReferenceEquals(o, el); o = VisualTreeHelper.GetParent(o))
+            for (var o = e.OriginalSource as DependencyObject; o != null && !ReferenceEquals(o, self); o = VisualTreeHelper.GetParent(o))
                 if (o is ButtonBase) return;
-            var p = e.GetCurrentPoint(el);
+            var p = e.GetCurrentPoint(self);
             if (p.Properties.IsRightButtonPressed) return;
-            fired = false;
-            origin = p.Position;
+            state.Fired = false;
+            state.Origin = p.Position;
             timer.Start();
         }), true);
-        el.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
+        el.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((s, e) =>
         {
-            var p = e.GetCurrentPoint(el).Position;
-            if (Math.Abs(p.X - origin.X) + Math.Abs(p.Y - origin.Y) > 12) timer.Stop();
+            var p = e.GetCurrentPoint((UIElement)s).Position;
+            if (Math.Abs(p.X - state.Origin.X) + Math.Abs(p.Y - state.Origin.Y) > 12) timer.Stop();
         }), true);
         el.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => timer.Stop()), true);
         el.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => timer.Stop()), true);
-        el.RightTapped += (_, e) => { e.Handled = true; timer.Stop(); action(); };
+        el.RightTapped += (_, e) => { e.Handled = true; timer.Stop(); state.Action(); };
         el.Unloaded += (_, _) => timer.Stop();
-        return () => { var f = fired; fired = false; return f; };
+        return () => { var f = state.Fired; state.Fired = false; return f; };
     }
 
     /// <summary>
